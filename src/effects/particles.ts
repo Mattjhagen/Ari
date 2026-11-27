@@ -1,7 +1,8 @@
 export type Particle = { x: number; y: number; depth: 0 | 1 | 2; radius: number; opacity: number; color: string };
 export type SphereParticle = Particle & { sphereX: number; sphereY: number; sphereZ: number };
 
-const colors = ['#D5AF34', '#F3D46A', '#A8892B', '#A96AE8'];
+export const purpleParticleColor = '#A96AE8';
+const colors = ['#D5AF34', '#F3D46A', '#A8892B', purpleParticleColor];
 
 export function createParticleField(count: number): Particle[] {
   let seed = 9127;

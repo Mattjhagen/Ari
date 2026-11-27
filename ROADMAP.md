@@ -17,12 +17,12 @@ Native audio, consent lifecycle, encrypted recording metadata, provider-independ
 ## Phase 1.5 — native interaction polish
 
 - [x] Approved logo integrated without replacing committed launcher artwork
-- [x] Root-persistent ambient field and projected depth-shaded orb
+- [x] Today-only ambient field and projected depth-shaded orb
 - [x] Shared, lifecycle-safe Accelerometer subscription with system reduced-motion gate
 - [x] Adaptive ambient density and persisted intensity control
 - [x] Accessible native appearance switches and narrow-width layout guards
 - [x] Persisted sample Activity and honest Coaching empty sections
-- [ ] Supervisor native splash verification and human tilt/performance acceptance
+- [ ] Human Pixel tilt and performance acceptance
 
 ## Phase 3 — interoperability
 
@@ -43,6 +43,6 @@ After Phase 1.5 device acceptance, prototype Talk, Actions, Brief, Intel and Coa
 
 ### Reference-led acceptance and delivery
 
-- Make subtle, visibly gold-and-purple motion-reactive glitter a Phase 1.5 Pixel acceptance requirement alongside dock, offline and authenticated rendering checks.
+- Make subtle, visibly gold-and-purple motion-reactive glitter on Today a Phase 1.5 Pixel acceptance requirement alongside dock, offline and authenticated rendering checks.
 - Prototype sourced proactive cards and persistent actions, then a prioritized daily Brief and editorial Intel with shared playback state.
 - Add evidence-backed conversational coaching, voice-first goals with review and approval, and truthful mock employee email and connector screens before requesting live authorization.

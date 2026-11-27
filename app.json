@@ -21,7 +21,7 @@
     ],
     "android": {
       "package": "com.mmg.field.dev",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#151820"

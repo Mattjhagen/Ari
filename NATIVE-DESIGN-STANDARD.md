@@ -2,7 +2,7 @@
 
 Phase 1.5 uses a quiet OLED-black surface, metallic gold emphasis, restrained purple highlights and translucent charcoal panels. The approved `assets/branding/Pulse_app_logo.jpeg` is the in-app identity source; committed launcher icon derivatives remain unchanged.
 
-Navigation uses four equal-width items with complete labels, a minimum 48dp touch target, safe-area-aware bottom placement and content padding below the floating dock. The background is non-interactive and persists at the root layout so screen changes do not restart it.
+Navigation uses four equal-width items with complete labels, a minimum 48dp touch target, safe-area-aware bottom placement and content padding below the floating dock. The background is non-interactive and mounts only in Today behind its content and orb.
 
 The Today screen gives the intelligence orb visual priority. Activity uses a compact timeline and human-readable dispositions. Coaching uses honest capability-gated empty states. Settings exposes persisted appearance preferences and Phase 1.5 capability disclosures.
 
@@ -33,4 +33,8 @@ The supplied `branding/references/logos/Pulse_app_logo.jpeg` matches the approve
 
 ### Required motion acceptance
 
-The ambient field must visibly contain fine gold glitter and sparse purple glints behind sign-in and all four current tabs. Test forward/back tilt, left/right tilt and gentle movement on the Pixel. Both colors must participate in depth parallax, avoid jitter and settle smoothly. Keep text readable and verify continuity when switching tabs. Verify reduced motion and the animation toggle, plus suspension when backgrounded. Track frame timing separately. A correct launcher, static screenshot or successful compile cannot establish motion acceptance.
+The ambient field must visibly contain fine gold glitter and sparse purple glints behind Today and its intelligence orb. Test forward/back tilt, left/right tilt and gentle movement on the Pixel. Both colors must participate in depth parallax, avoid jitter and settle smoothly. Keep text readable and verify the field stops on other screens and returns on Today. Verify reduced motion and the animation toggle, plus suspension when backgrounded. Track frame timing separately. A correct launcher, static screenshot or successful compile cannot establish motion acceptance.
+
+### Centered intelligence orb
+
+The orb is the primary content in Today’s first viewport. Keep it horizontally centered near the viewport midpoint, with a short text status beneath it and operational content below. The supplied 16:44:27 recording demonstrates a quiet resting sphere and expansion during activation. Field adapts the pacing with original continuous rotation, gentle breathing and fine gold and purple particles. Listening to the person uses purple and gold. Speaking uses gold alone. Combine state and bounded audio level with device movement when the session supplies authorized audio events.

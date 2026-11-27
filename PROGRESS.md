@@ -64,3 +64,13 @@ The launcher artwork update was rebuilt locally and installed over the existing 
 - SHA-256: `200cc8e5683f9099146434c4d1c97f8e0311404478511da4b23169e9d51f49ba`
 - Build log: `/home/matt/MMG-Field-build.eCJhAA/assemble-phase15-splash.log`
 - Pixel installation, frame timing, battery use, tilt and viewport acceptance remain open. Sensor input uses accelerometer tilt and acceleration. Standalone yaw tracking is outside this implementation.
+
+## Today orb and glitter revision
+
+- Centered the original particle orb in Today’s initial viewport. The ambient glitter and motion sensor are scoped to Today, with operational content below the orb.
+- Added a shared session motion profile for idle, listening, processing and speaking. Listening uses purple and gold. Speaking uses gold alone. The current build supplies idle only and does not use live audio.
+- TypeScript passed, all 12 Jest tests passed and the signed ARM64 Android build passed. The Pixel gate remains open.
+- APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`
+- Development package: `com.mmg.field.dev`, version code 3.
+- SHA-256: `4394e4071493590ba961a8f3194896c2deb815e8430bbaa72878c02d06fd546a`
+- Build log: `/home/matt/MMG-Field-build.eCJhAA/assemble-orb-palette.log`

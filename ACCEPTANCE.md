@@ -27,10 +27,10 @@ Do not use real customer data or enable recording during this acceptance.
 
 ## Phase 1.5 human tilt acceptance
 
-- [ ] Ambient gold particles remain visible but subordinate to text on Today, Activity, Coaching and Settings.
+- [ ] Ambient gold particles remain visible but subordinate to text on Today. Activity, Coaching, Settings and sign-in remain free of glitter.
 - [ ] Tilt forward/backward: foreground particles shift slightly farther than distant particles and settle without jitter.
 - [ ] Rotate left/right and gently walk: parallax remains subtle, bounded and non-distracting.
-- [ ] Switch screens: the ambient field continues without an obvious restart.
+- [ ] Switch away from Today: the ambient field disappears. Return to Today: the field renders and resumes reacting to motion.
 - [ ] Enable Reduced motion: sensor response and looping orb rotation stop; the static field remains usable.
 - [ ] Disable Ambient particles: the background disappears without affecting navigation or content.
 - [ ] At 360, 390 and 430 logical points: Activity and Settings labels remain fully visible, touch targets remain usable and content clears the dock.
@@ -39,4 +39,7 @@ Do not use real customer data or enable recording during this acceptance.
 
 Android version code 2 is built and its development signature and native splash resource were verified. Physical installation, viewport checks, tilt and performance remain pending. Install over the current development app with `adb install -r` using the verified APK in PROGRESS.md.
 
-- [ ] Required ambient identity check: fine gold glitter and sparse but clearly visible purple glints respond together to physical tilt on each tab, settle smoothly, stay behind readable content and remain continuous across navigation. Confirm static reduced motion and suspension on backgrounding.
+- [ ] Required ambient identity check: fine gold glitter and sparse but clearly visible purple glints respond together to physical tilt on Today, settle smoothly and stay behind readable content. Verify that the sensor and glitter animation stop when leaving Today. Confirm static reduced motion and suspension on backgrounding.
+
+- [ ] Confirm that the orb is the focal point near the center of Today’s initial viewport, with metrics and actions reachable below it.
+- [ ] Future authorized voice acceptance: while the person speaks, verify purple and gold response. While Field speaks, verify gold-only response. Verify the response tracks audio and settles when the turn ends.

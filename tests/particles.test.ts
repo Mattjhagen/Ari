@@ -1,5 +1,5 @@
 import { createParticleField, createSphereParticles } from '@/effects/particles';
-import { motionConfig } from '@/theme/motion';
+import { sessionGlitterPalette, sessionMotion, motionConfig } from '@/theme/motion';
 
 describe('ambient particle field', () => {
   it('creates a bounded deterministic field with depth and restrained highlights', () => {
@@ -17,4 +17,18 @@ describe('ambient particle field', () => {
     expect(particles.some((particle) => particle.sphereZ < -0.7)).toBe(true);
     expect(particles.every((particle) => Math.abs(particle.sphereX) <= 1 && Math.abs(particle.sphereY) <= 1 && Math.abs(particle.sphereZ) <= 1)).toBe(true);
   });
+});
+
+test('reacts to bounded audio levels while keeping idle and paused calm', () => {
+  expect(sessionMotion('idle', 1).glitter).toBe(0);
+  expect(sessionMotion('paused', 1).rotationMs).toBe(0);
+  expect(sessionMotion('listening', 0.8).glitter).toBeGreaterThan(sessionMotion('listening', 0).glitter);
+  expect(sessionMotion('speaking', 0.8).expansion).toBeGreaterThan(sessionMotion('listening', 0.8).expansion);
+  expect(sessionMotion('speaking', 3)).toEqual(sessionMotion('speaking', 1));
+  expect(sessionMotion('listening', NaN)).toEqual(sessionMotion('listening', 0));
+});
+
+test('uses purple and gold for listening and only gold for speaking', () => {
+  expect(sessionGlitterPalette('listening')).toBe('gold-and-purple');
+  expect(sessionGlitterPalette('speaking')).toBe('gold');
 });
