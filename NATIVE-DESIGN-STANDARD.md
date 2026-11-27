@@ -38,3 +38,9 @@ The ambient field must visibly contain fine gold glitter and sparse purple glint
 ### Centered intelligence orb
 
 The orb is the primary content in Today’s first viewport. Keep it horizontally centered near the viewport midpoint, with a short text status beneath it and operational content below. The supplied 16:44:27 recording demonstrates a quiet resting sphere and expansion during activation. Field adapts the pacing with original continuous rotation, gentle breathing and fine gold and purple particles. Listening to the person uses purple and gold. Speaking uses gold alone. Combine state and bounded audio level with device movement when the session supplies authorized audio events.
+
+### Orb workspace and first-run tutorial
+
+Today is a quiet orb workspace with a history affordance above and no dashboard content below. The agent name sits beneath the orb with a short tap instruction. The listening animation preview hides the dock and offers a back control and access to conversation history. Historic Activity remains on its dedicated tab.
+
+First-run setup saves the agent name locally after sign-in. Each Android permission has a separate explanation and opt-in action, with a skip option. Location is approximate and foreground only, and calendar is read-only. Permissions do not activate collection in the local development build. History displays an empty state until a real transcript source is available.

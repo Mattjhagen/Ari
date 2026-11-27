@@ -74,3 +74,10 @@ The launcher artwork update was rebuilt locally and installed over the existing 
 - Development package: `com.mmg.field.dev`, version code 3.
 - SHA-256: `4394e4071493590ba961a8f3194896c2deb815e8430bbaa72878c02d06fd546a`
 - Build log: `/home/matt/MMG-Field-build.eCJhAA/assemble-orb-palette.log`
+
+## Agent setup and contextual Today cards
+
+- Android version code 4 built and installed over the existing Pixel 11 development app. Verified cold launch, welcome and the agent naming step. The user can finish choosing the name and granting permissions on the phone.
+- The Android tutorial explains and requests optional microphone, approximate location, physical activity and read-only calendar access. Live capture and provider data retrieval remain inactive.
+- Today centers the named orb, with a separate transcript history view and an animation-only listening preview. Optional sample calendar, manager and role-relevant industry cards default to off and stay out of the listening preview.
+- TypeScript and 12 Jest tests passed. APK SHA-256: `a06808a813042fa0bac32625e7763d0fa8142f35bab87b2fc07ef4b83a6c9b7b`.
