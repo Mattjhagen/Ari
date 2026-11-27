@@ -3,6 +3,7 @@
     "name": "MMG Field Dev",
     "slug": "mmg-field-dev",
     "version": "0.1.0",
+    "icon": "./assets/icon.png",
     "orientation": "portrait",
     "scheme": "mmgfielddev",
     "userInterfaceStyle": "dark",
@@ -10,7 +11,10 @@
     "plugins": ["expo-router", "expo-secure-store", "expo-sqlite"],
     "android": {
       "package": "com.mmg.field.dev",
-      "adaptiveIcon": { "backgroundColor": "#050505" },
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#151820"
+      },
       "softwareKeyboardLayoutMode": "pan"
     },
     "ios": {

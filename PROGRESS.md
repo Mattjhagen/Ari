@@ -28,5 +28,7 @@
 Authentication remains a synthetic local demo. The refreshed APK includes the Codex follow-up for exclusive native SQLite writes and offline startup fallback. TypeScript and all six Jest tests passed again. The Pixel check exercised the native outbox and startup flow with a single sample activity. Concurrent SQLite writes were not stress-tested.
 
 - APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`
-- SHA-256: `8d8ba24ed82a35360731f987a4bddcbdf229b7ea495fb7577fbbcc7312a93cd9`
-- Build log: `/home/matt/MMG-Field-build.eCJhAA/assemble-pixel.log`
+- SHA-256: `ec61c25a8736d59f9785bc674965ca42dbb54f9514fd45c81b42af5e9c4e1ef3`
+- Build log: `/home/matt/MMG-Field-build.eCJhAA/assemble-logo.log`
+
+The launcher artwork update was rebuilt locally and installed over the existing Pixel 11 development app. Cold launch passed.
