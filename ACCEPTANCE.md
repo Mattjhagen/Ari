@@ -24,3 +24,17 @@
 Physical acceptance passed on Pixel 11. The pending sample event survived force-stop and was visible offline. After sign-out and a further force-stop, the device returned to the signed-out screen. Wi-Fi and mobile data were restored following the offline test.
 
 Do not use real customer data or enable recording during this acceptance.
+
+## Phase 1.5 human tilt acceptance
+
+- [ ] Ambient gold particles remain visible but subordinate to text on Today, Activity, Coaching and Settings.
+- [ ] Tilt forward/backward: foreground particles shift slightly farther than distant particles and settle without jitter.
+- [ ] Rotate left/right and gently walk: parallax remains subtle, bounded and non-distracting.
+- [ ] Switch screens: the ambient field continues without an obvious restart.
+- [ ] Enable Reduced motion: sensor response and looping orb rotation stop; the static field remains usable.
+- [ ] Disable Ambient particles: the background disappears without affecting navigation or content.
+- [ ] At 360, 390 and 430 logical points: Activity and Settings labels remain fully visible, touch targets remain usable and content clears the dock.
+- [ ] The approved logo remains recognizable on auth, header and splash surfaces; launcher/adaptive icons remain unchanged.
+- [ ] No material animation degradation, crash, authenticated blank screen or local-data loss is observed.
+
+Android version code 2 is built and its development signature and native splash resource were verified. Physical installation, viewport checks, tilt and performance remain pending. Install over the current development app with `adb install -r` using the verified APK in PROGRESS.md.

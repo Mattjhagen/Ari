@@ -35,3 +35,15 @@ SQLite stores migrations, profile cache, config cache, work sessions, activity e
 - Flipboard: bundled defaults and configuration-driven startup resilience.
 
 Observed bundle inventories are evidence of presence, not proof of runtime behavior.
+
+## Phase 1.5 interaction boundary
+
+`MotionProvider` is mounted once below the root shell and owns the only Accelerometer subscription. It waits for the system reduced-motion preference, checks sensor availability, serializes start/stop races with a generation token, removes the listener on background/unmount, and resets shared parallax values when disabled. `GoldParticleBackground` and `ParticleOrb` consume the same shared values; both cancel Reanimated loops when inactive, reduced, or preference state is not ready.
+
+Ambient rendering stays above bootstrap/auth/tab content through the root transparent shell. The orb is a deterministic Fibonacci-sphere point cloud projected with depth shading in native `react-native-svg` and animated with Reanimated. Ambient count adapts to viewport area and the persisted low/medium/high intensity setting; this is a density heuristic, not a device benchmark.
+
+Appearance storage is validated on read, serialized through a write queue, and rolls back failed writes while exposing a recoverable error. Switches are native `Switch` controls with accessible labels and state.
+
+## Shared intelligence engine
+
+Talk, Actions, Brief, Intel and Coach will consume authorized context from one engine. The modular workflows, connector grants, approval boundaries and prospective data schemas are specified in [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md).

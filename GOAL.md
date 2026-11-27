@@ -1308,3 +1308,11 @@ The primary remaining blockers are:
 No repository files, production services or application configurations were modified in preparing this architecture.
 
 **Ultimately, Super Ivy provides our interaction philosophy, Siro provides our conversation intelligence reference, Pronto provides our communications model, and Flipboard provides our resilience and operating-system integration patterns. MMG Field combines those principles into an original AI-native sales operating environment.**
+
+## Personal AI chief of staff expansion
+
+Field helps the representative prepare, act and develop throughout the workday. The shared intelligence engine supports five proposed experiences: Talk for contextual conversation, Actions for reviewed work, Brief for priorities, Intel for attributed reporting and Coach for evidence-backed practice.
+
+Phase 1.5 retains Today, Activity, Coaching and Settings and finishes native visual acceptance first. Prototype the expanded navigation and contextual links with isolated fixtures. Preserve operational access to Activity, Territory, Calendar, Leads, Sales and Settings.
+
+Start with mock read-only connectors and source-linked recommendations. Live access and external actions require separate grants, tenant and employee isolation, evidence provenance and auditable execution. See [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md) for experience contracts, workflow boundaries, schemas and delivery order.
