@@ -1316,3 +1316,15 @@ Field helps the representative prepare, act and develop throughout the workday. 
 Phase 1.5 retains Today, Activity, Coaching and Settings and finishes native visual acceptance first. Prototype the expanded navigation and contextual links with isolated fixtures. Preserve operational access to Activity, Territory, Calendar, Leads, Sales and Settings.
 
 Start with mock read-only connectors and source-linked recommendations. Live access and external actions require separate grants, tenant and employee isolation, evidence provenance and auditable execution. See [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md) for experience contracts, workflow boundaries, schemas and delivery order.
+
+## Interactive intelligence expansion
+
+After Phase 1.5 Pixel acceptance, introduce original Talk, Actions, Brief, Intel and Coach experiences incrementally. Use the shared authorized intelligence engine and preserve offline operation, local data and stable rendering.
+
+- **Talk and Actions.** Drive the gold particle orb from explicit idle, listening, processing, speaking and paused states. Expand the orb during active turns and keep reduced-motion behavior. Provide independent microphone and speaker mute, interruption, pause, resume and end. Keep persistent action shortcuts available alongside sourced recommendations.
+- **Intel.** Offer role-aware editorial cards, attributable imagery, summaries, publication timestamps, audio briefings with play/pause/resume, sharing, bookmarks, topic preferences and a clear explanation of relevance. Let users ask how an item applies to their work. Include industry, competitive, product, company, territory, sales education, Try this and Big picture categories. Use authorized sources for factual claims and clearly labeled fixtures in the prototype.
+- **Coach.** Start goal intake through conversation. Propose measurable milestones, action steps and a review cadence. Let the representative edit or approve the draft. Track verified progress, revisit goals in Brief, and support roleplay and reflection. Keep personal professional goals distinct from authorized organizational targets.
+- **Connected applications.** Provide a rounded native settings sheet with per-connector status, granted permissions, disconnect and sync controls. Plan for Gmail, Outlook Mail, Google Contacts, Google Drive, Google Calendar, Microsoft Calendar, Salesforce, HubSpot and MMG internal systems. Display actual grant and sync state. Mock connectors must be clearly labeled.
+- **Onboarding.** Let users optionally name their agent after sign-in. Use “Field” as the default, permit skipping and renaming or resetting later in Settings, and save the display name offline per account. The name is a display preference and conveys no permissions.
+
+Carry scoped context from an Intel story to a Talk question, a Coach roleplay and an explicitly approved goal. Recheck access at each handoff and omit unrelated private information. See [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md) for reference observations and implementation contracts.

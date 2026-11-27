@@ -49,3 +49,27 @@ Every tenant record has an ID, tenant and representative scope, audit timestamps
 ## Delivery order
 
 Finish Phase 1.5 and verify it on the Pixel. Build isolated fixtures and mock read-only connectors, then shared signal normalization, source-linked action candidates and Brief previews. Add referenced Intel and evidence-backed coaching workflows before enabling live voice or enterprise grants. Real employee accounts, downstream writes, recording, external customer processing and paid inference require their respective approvals.
+
+## Interactive experience contract
+
+### Reference observations
+
+The supplied 45-second Super Ivy recording shows persistent shortcuts for preparation, reflection, reminders and search. Its editorial feed uses image-led cards with playback and share controls, with labels such as Try this and Big picture. The goal flow moves from a start prompt to a pause affordance. Talk shows a changing particle orb with independent microphone and speaker controls. The settings sheet lists providers and uses compact per-provider controls. These are observed interface behaviors. Provider grants, audio routing and persistence require independent verification. The supplied Leda image informs the visibility of the agent name and session status. The included Field concepts inform the editorial hierarchy, while the other screenshots provide inspiration for topic discovery, progress and integration status. Field will use original layouts, copy, animation and assets.
+
+### Session and context
+
+Keep a session controller above route state and bind it to the authenticated account and workspace. Explicit transport events drive idle, listening, processing, speaking, paused and ended states. Keep mic and speaker mute independent. Pause releases capture and pauses output. Interruption cancels or pauses the active output according to the transport capability. Ending, sign-out, account switch and access revocation clear active capture and invalidate pending work. Resume requires active session scope and valid permissions. Apply the same state behavior in reduced-motion mode, with text cues and a static orb. Use a bounded local audio-level signal for orb expansion when authorized input or output is active.
+
+Pass scoped references across authorized routes. For example, Intel passes a source-linked story into Talk, then Coach receives the relevant objection practice context. A goal created from that exercise remains a draft until approved. Re-resolve access on every handoff, exclude unrelated account data and remove access to revoked sources. Prototype with deterministic fixture responses and bundled audio. Label mock sessions and keep the microphone off during fixture playback.
+
+### Feed, goals and connections
+
+Intel card records include editorial category, title, summary, source URL, publication timestamp, rights-aware image attribution, audio reference, and role-based relevance. Keep playback progress, bookmarks and topic preferences per account. Use native sharing for permitted material and prevent sharing private employer content unless explicitly authorized. Distinguish fixtures, external reporting, approved company information and interpretation. Reuse the session controller for “Ask about this” with a scoped article reference.
+
+A conversational goal draft captures objective, measurable milestones, action steps, review intervals and evidence criteria. Keep personal development goals and organizational sales targets distinct in the model and UI. Support representative correction, explicit approval, verified progress events, roleplay, reflection and inclusion in later briefings.
+
+The native connector sheet resolves connection status from the provider adapter and separates permission grants from synchronization controls. Show disconnected, connecting, authorized, needs attention and mock states as appropriate. Disconnect revokes access and invalidates context derived from the grant. Represent the last successful sync and any error separately. Initial email access is read-only.
+
+### Agent display name
+
+Show an optional “Name your agent” step after successful sign-in, with a skip action and “Field” fallback. Trim and validate user input, persist it per tenant and representative, and support rename and reset in Settings. Existing accounts should reach the app without a blocking migration. Use the display name in Talk and session status. Treat the name as user text and keep it out of policy, authorization and routing identifiers.

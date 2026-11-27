@@ -31,3 +31,12 @@ Authorized location evidence, PostGIS territory evaluation, mock connectors, CRM
 ## Chief-of-staff experience
 
 After Phase 1.5 device acceptance, prototype Talk, Actions, Brief, Intel and Coach with isolated fixtures and mock read-only connectors. Build shared context, source-linked actions and briefings first, followed by attributed Intel and evidence-backed Coach. Validate the new dock before replacing the four existing tabs. Live enterprise access, external writes and paid services each require approval. See [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md).
+
+## Interactive intelligence milestones
+
+1. Finish the existing Phase 1.5 Pixel gate. Preserve the signed APK and four-tab navigation during acceptance.
+2. Add optional account-scoped agent naming with skip, rename and reset. Introduce a shared session controller and persistent Actions using isolated fixtures. Verify state transitions, independent mute controls and teardown with mock input and output.
+3. Add Brief and editorial Intel fixtures with attribution, bookmarks, topic preferences and local audio controls. Exercise a contextual follow-up from Intel to Talk before adding authorized retrieval.
+4. Add conversational goal intake, goal review and explicit approval. Link milestones, evidence, roleplay and briefing reminders.
+5. Add the connector settings sheet with mock grant and sync adapters. Validate scope inspection, disconnect and context revocation before requesting real provider access.
+6. Validate mobile navigation incrementally. Live audio or enterprise connector activation remains gated by explicit authorization and device acceptance.
