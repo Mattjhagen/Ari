@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "configVersion": 1,
+  "features": { "recording": false, "liveVoice": false, "aiCoaching": false, "backgroundLocation": false },
+  "sync": { "foregroundRefreshSeconds": 60, "batchSize": 50, "retryBaseSeconds": 5, "retryMaxSeconds": 300 },
+  "appearance": { "theme": "oled-dark", "accent": "#D5AF34", "navigation": "floating-dock" }
+}

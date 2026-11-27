@@ -1,0 +1,1310 @@
+# **MMG Field — Unified Technical Architecture and Implementation Plan**
+
+**AI-native field sales intelligence, workflow automation and continuous representative coaching.**
+
+*The representative sells. Field listens, understands, organizes and coaches.*
+
+The four reference applications give us complementary architectural patterns. Rather than attempting to reproduce any one application, we can combine their strongest engineering approaches into an original platform.
+
+My recommendation is to **retain React Native and Expo as the cross-platform application foundation, introduce dedicated native modules for performance-sensitive functionality, and build an independent backend intelligence engine that coordinates the entire sales workflow.**
+
+This gives us the visual sophistication of Super Ivy, the conversation intelligence of Siro, the communications architecture of Pronto, and the configuration-driven resilience of Flipboard without maintaining two completely separate mobile applications.
+
+## **1. Reference application synthesis**
+
+| Reference                                                                              | Architectural influence                                                                   | MMG Field application                                                                      |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [Super Ivy](https://github.com/Mattjhagen/super-ivy-build-info?utm_source=chatgpt.com) | Native rendering, WebRTC, Metal shaders, contextual memory, modular prompts               | Animated orb, voice assistant, contextual intelligence and coaching                        |
+| [Siro](https://github.com/Mattjhagen/siro-build-info?utm_source=chatgpt.com)           | Expo, React Native, Hermes, LiveKit, native audio and OTA updates                         | Conversation recording, transcription, real-time intelligence and mobile distribution      |
+| [Pronto](https://github.com/Mattjhagen/pronto-build-info?utm_source=chatgpt.com)       | Real-time communication, socket transport, media sessions, sound cues                     | Workforce messaging, event delivery, team collaboration and notification feedback          |
+| [Flipboard](https://github.com/Mattjhagen/flipboard-build-info?utm_source=chatgpt.com) | Configuration-driven layouts, bundled defaults, offline initialization and app extensions | Reliable startup, adaptive interfaces, background synchronization and OS-level integration |
+
+An important distinction: discovering a framework, configuration file or data entity inside an application bundle establishes that the artifact is present. It does not necessarily establish exactly how the application uses it at runtime.
+
+We should adopt the engineering patterns rather than copy proprietary source code, prompts, credentials, assets or private service endpoints.
+
+## **2. Recommended technology stack**
+
+I would not rewrite Field entirely in Swift. Siro's use of React Native and Expo supports our existing cross-platform direction, while Super Ivy demonstrates the value of native modules for audio and graphics.
+
+| Layer                      | Recommended technology                                  |
+| -------------------------- | ------------------------------------------------------- |
+| Mobile application         | React Native, Expo, TypeScript                          |
+| Navigation                 | Expo Router with a stable root navigator                |
+| iOS native modules         | Swift, AVFoundation, Core Location                      |
+| Android native modules     | Kotlin, Android Audio APIs, Location Services           |
+| Particle orb               | React Native Skia; native GPU renderer if needed        |
+| Animation                  | Reanimated                                              |
+| Local database             | SQLite with versioned migrations                        |
+| Secure credentials         | iOS Keychain / Android Keystore                         |
+| Real-time voice            | LiveKit / WebRTC                                        |
+| Asynchronous transcription | Provider-independent speech-to-text adapter             |
+| AI orchestration           | TypeScript backend service                              |
+| API                        | Next.js REST endpoints and dedicated background workers |
+| Primary database           | PostgreSQL                                              |
+| Geographic queries         | PostGIS                                                 |
+| Background jobs            | PostgreSQL-backed durable job queue initially           |
+| Recording storage          | Encrypted S3-compatible object storage                  |
+| Real-time events           | WebSocket transport                                     |
+| Remote configuration       | MMG-owned, versioned JSON configuration                 |
+| OTA releases               | MMG-owned Expo Updates infrastructure                   |
+| Infrastructure             | Existing R510, Ubuntu, Cloudflare Tunnel                |
+| Source control             | Existing MMG-Recovery repository                        |
+
+These are proposed technology selections. Dependencies such as Skia and LiveKit should undergo compatibility and performance testing against the actual Expo version before adoption.
+
+## **3. Unified system architecture**
+
+# **MMG FIELD**
+
+React Native application shell
+
+Super Ivy-inspired native experience
+
+Native audio engine
+
+Native location engine
+
+Local SQLite store
+
+Offline sync engine
+
+**Secure API gateway**
+
+Identity · Authorization · Tenant isolation · Validation
+
+## **MMG Intelligence Engine**
+
+Context · Reasoning · Planning · Coaching
+
+Speech processing
+
+Prompt registry
+
+Typed tool registry
+
+Policy engine
+
+Contextual memory
+
+Action executor
+
+Territory
+
+Leads
+
+Calendar
+
+Sales
+
+Coaching
+
+Messaging
+
+**PostgreSQL**
+
+Business data and PostGIS
+
+**Object storage**
+
+Protected audio recordings
+
+**Universal connector framework**
+
+[image](https://www.google.com/s2/favicons?domain=https://salesforce.com\&sz=32)
+
+&#x20;Salesforce
+
+[image](https://www.google.com/s2/favicons?domain=https://hubspot.com\&sz=32)
+
+&#x20;HubSpot
+
+[image](https://www.google.com/s2/favicons?domain=https://calendar.google.com\&sz=32)
+
+&#x20;Google Calendar
+
+[image](https://www.google.com/s2/favicons?domain=https://outlook.com\&sz=32)
+
+&#x20;Outlook
+
+MMG CRM · External sales platforms · Custom adapters
+
+Proposed architecture for the unified Field application. Existing Command and Connect applications remain compatible with the shared backend.
+
+The critical architectural principle is that **the AI coordinates business operations, but does not own unrestricted access to them.** Every action goes through a deterministic policy and validation layer.
+
+## **4. Conversational intelligence architecture**
+
+Super Ivy's inspected artifacts reveal a particularly useful pattern: separate workflows for coaching, task generation, context assembly, memory and goal management.
+
+We should adopt that modular approach rather than create one enormous system prompt responsible for everything.
+
+### **Native audio engine**
+
+Field should have two distinct audio modes.
+
+| Mode                  | Purpose                                                          | Technology                                     |
+| --------------------- | ---------------------------------------------------------------- | ---------------------------------------------- |
+| Interaction recording | Record authorized customer conversations for subsequent analysis | Native audio capture and encrypted local files |
+| Live assistant        | Conversational AI, coaching and roleplay                         | LiveKit/WebRTC and a realtime AI provider      |
+
+Separating these modes means representatives can record conversations without requiring a continuous connection to an AI provider.
+
+On iOS, the native audio module should manage `AVAudioSession`, microphone permissions, recording and playback, route changes, Bluetooth devices and interruptions. Apple provides specific notifications for audio interruptions and route changes, which should be incorporated into the recording lifecycle.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developer.apple.com\&sz=32)
+
+Apple Developer Documentation+2
+
+
+
+On Android, the equivalent native module should manage audio focus, microphone capture, supported foreground recording services and interruption recovery.
+
+The orb subscribes to audio-level measurements from the native engine. It should not independently control the microphone.
+
+**Native microphone capture**
+
+**Audio metering**
+
+Amplitude and smoothingAudio-reactive orb
+
+**Recording pipeline**
+
+Audio encoding
+
+**Encrypted file**
+
+Persistent upload queueTranscription service
+
+The visualizer and recording lifecycle operate independently, using the same authorized audio session.
+
+The recording controller should implement an explicit state machine:
+
+```
+type RecordingState =
+  | "idle"
+  | "requesting_permission"
+  | "awaiting_consent"
+  | "recording"
+  | "paused"
+  | "interrupted"
+  | "finalizing"
+  | "saved_locally"
+  | "upload_pending"
+  | "uploaded"
+  | "failed";
+```
+
+If the application navigates to another screen, the recording session should remain owned by the application-level audio service rather than the screen component.
+
+This is especially important given our previous problems with Field's routing architecture.
+
+### **Recording and coaching pipeline**
+
+Capture authorized conversation
+
+Persist encrypted recording
+
+Transcribe and timestamp speech
+
+Extract facts, outcomes and intentions
+
+Generate proposed business actions
+
+Validate consent, permissions and evidence
+
+Execute authorized actions
+
+Generate coaching feedback
+
+The asynchronous pipeline should be our first implementation. Realtime AI voice can follow once recording, persistence and structured extraction are reliable.
+
+## **5. Modular AI agents and playbooks**
+
+Rather than deploying a separate autonomous AI service for every task, initially implement specialized workflows within one intelligence worker.
+
+| Workflow                | Input                             | Output                              |
+| ----------------------- | --------------------------------- | ----------------------------------- |
+| Transcription           | Audio recording                   | Timestamped transcript              |
+| Conversation extraction | Transcript and permitted context  | Structured customer facts           |
+| Activity classification | Interaction evidence and location | Proposed door-knock event           |
+| Lead extraction         | Customer conversation             | Lead candidate                      |
+| Scheduling              | Follow-up commitment              | Callback candidate                  |
+| Objection analysis      | Transcript and sales playbook     | Objections and responses            |
+| Coaching                | Conversation evidence and goals   | Constructive feedback               |
+| Memory consolidation    | Verified interaction history      | Authorized contextual facts         |
+| Debriefing              | Activity and performance history  | Periodic or daily summary           |
+| Voice assistant         | Representative request            | Response or authorized tool request |
+
+Store original MMG prompts as versioned Markdown and machine-readable configuration.
+
+```
+intelligence/
+├── prompts/
+│   ├── system.md
+│   ├── conversation-extraction.md
+│   ├── activity-classification.md
+│   ├── lead-extraction.md
+│   ├── callback-extraction.md
+│   ├── objection-analysis.md
+│   ├── coaching.md
+│   ├── memory-consolidation.md
+│   └── daily-debrief.md
+├── playbooks/
+│   ├── fiber-sales/
+│   │   ├── discovery.md
+│   │   ├── objection-handling.md
+│   │   └── closing.md
+│   └── general-direct-sales/
+├── schemas/
+├── tools/
+├── policies/
+├── providers/
+└── evaluations/
+```
+
+Each workflow should have its own input schema, output schema, prompt version, permitted tools and regression test cases.
+
+This is the scalable equivalent of the modular prompt architecture identified in your [Super Ivy reference brief](https://github.com/Mattjhagen/super-ivy-build-info/blob/main/REFERENCE_APP_BRIEF.md?utm_source=chatgpt.com).
+
+### **Contextual memory**
+
+Super Ivy's `UserFactEntity` and `ReminderEntity` artifacts suggest a useful conceptual distinction between remembered information and future commitments.
+
+For Field, I would implement that distinction explicitly.
+
+```
+interface ContextFact {
+  id: string;
+  subjectId: string;
+  category: "preference" | "sales_skill" | "customer_fact";
+  value: unknown;
+  sourceInteractionId: string;
+  confidence: number;
+  verificationStatus: "proposed" | "verified" | "rejected";
+  createdAt: string;
+  expiresAt?: string;
+}
+
+interface FollowUpCommitment {
+  id: string;
+  leadId: string;
+  interactionId: string;
+  requestedTime: string;
+  timezone: string;
+  addressId?: string;
+  status: "proposed" | "confirmed" | "completed" | "cancelled";
+}
+```
+
+Customer facts, representative preferences and organizational data must remain separately scoped. The assistant should never retrieve another representative's private coaching history simply because it is available in the database.
+
+## **6. Typed AI tool execution**
+
+This is the most important part of the entire intelligence architecture.
+
+Instead of letting an AI directly modify Salesforce, PostgreSQL or a calendar, expose narrowly defined business operations.
+
+```
+interface FieldToolMap {
+  log_door_knock: {
+    interactionId: string;
+    addressId?: string;
+    occurredAt: string;
+    disposition: string;
+  };
+
+  create_lead: {
+    interactionId: string;
+    name?: string;
+    addressId?: string;
+    phone?: string;
+    interest?: string;
+  };
+
+  schedule_callback: {
+    leadId: string;
+    startsAt: string;
+    timezone: string;
+    addressId?: string;
+    notes?: string;
+  };
+
+  generate_coaching: {
+    interactionId: string;
+    playbookVersion: string;
+  };
+}
+
+type ToolRequest = {
+  [K in keyof FieldToolMap]: {
+    tool: K;
+    arguments: FieldToolMap[K];
+    evidenceIds: string[];
+    confidence: number;
+    idempotencyKey: string;
+  }
+}[keyof FieldToolMap];
+```
+
+The server supplies the authenticated organization and representative identity. The model does not get to choose whose account an action modifies.
+
+Every tool request passes through:
+
+- Runtime schema validation and evidence checking.
+- Organization and representative authorization.
+- Recording-consent and data-use policies.
+- Duplicate detection.
+- Automation approval rules.
+- Execution and audit logging.
+
+Model-reported confidence is not sufficient by itself to authorize an operation.
+
+For instance, a clearly established callback at 6 PM may be eligible for automatic scheduling under an approved automation policy. An ambiguous address, financial commitment or conflicting appointment should require human review.
+
+### **Action lifecycle**
+
+\#chatgpt-mermaid-\_r_4o9\_{font-family:-apple-system,"system-ui","Segoe UI",sans-serif;font-size:14px;fill:rgb(255, 255, 255);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_4o9\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_4o9\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_4o9\_ .error-icon{fill:rgba(255, 255, 255, 0.03137254901960784);}#chatgpt-mermaid-\_r_4o9\_ .error-text{fill:rgb(255, 255, 255);stroke:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4o9\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_4o9\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_4o9\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_4o9\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_4o9\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_4o9\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_4o9\_ .marker{fill:rgba(255, 253, 251, 0.4980392156862745);stroke:rgba(255, 253, 251, 0.4980392156862745);}#chatgpt-mermaid-\_r_4o9\_ .marker.cross{stroke:rgba(255, 253, 251, 0.4980392156862745);}#chatgpt-mermaid-\_r_4o9\_ svg{font-family:-apple-system,"system-ui","Segoe UI",sans-serif;font-size:14px;}#chatgpt-mermaid-\_r_4o9\_ p{margin:0;}#chatgpt-mermaid-\_r_4o9\_ .label{font-family:-apple-system,"system-ui","Segoe UI",sans-serif;color:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4o9\_ .cluster-label text{fill:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4o9\_ .cluster-label span{color:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4o9\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_4o9\_ .label text,#chatgpt-mermaid-\_r_4o9\_ span{fill:rgb(255, 255, 255);color:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4o9\_ .node rect,#chatgpt-mermaid-\_r_4o9\_ .node circle,#chatgpt-mermaid-\_r_4o9\_ .node ellipse,#chatgpt-mermaid-\_r_4o9\_ .node polygon,#chatgpt-mermaid-\_r_4o9\_ .node path{fill:rgb(54, 39, 79);stroke:rgb(120, 73, 209);stroke-width:1px;}#chatgpt-mermaid-\_r_4o9\_ .rough-node .label text,#chatgpt-mermaid-\_r_4o9\_ .node .label text,#chatgpt-mermaid-\_r_4o9\_ .image-shape .label,#chatgpt-mermaid-\_r_4o9\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_4o9\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_4o9\_ .rough-node .label,#chatgpt-mermaid-\_r_4o9\_ .node .label,#chatgpt-mermaid-\_r_4o9\_ .image-shape .label,#chatgpt-mermaid-\_r_4o9\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_4o9\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_4o9\_ .root .anchor path{fill:rgba(255, 253, 251, 0.4980392156862745)!important;stroke-width:0;stroke:rgba(255, 253, 251, 0.4980392156862745);}#chatgpt-mermaid-\_r_4o9\_ .arrowheadPath{fill:rgba(255, 253, 251, 0.4980392156862745);}#chatgpt-mermaid-\_r_4o9\_ .edgePath .path{stroke:rgba(255, 253, 251, 0.4980392156862745);stroke-width:1px;}#chatgpt-mermaid-\_r_4o9\_ .flowchart-link{stroke:rgba(255, 253, 251, 0.4980392156862745);fill:none;}#chatgpt-mermaid-\_r_4o9\_ .edgeLabel{background-color:rgba(25, 24, 23, 1);text-align:center;}#chatgpt-mermaid-\_r_4o9\_ .edgeLabel p{background-color:rgba(25, 24, 23, 1);}#chatgpt-mermaid-\_r_4o9\_ .edgeLabel rect{opacity:0.5;background-color:rgba(25, 24, 23, 1);fill:rgba(25, 24, 23, 1);}#chatgpt-mermaid-\_r_4o9\_ .labelBkg{background-color:rgba(25, 24, 23, 0.5);}#chatgpt-mermaid-\_r_4o9\_ .cluster rect{fill:rgba(255, 255, 255, 0.03137254901960784);stroke:rgba(255, 255, 255, 0.082);stroke-width:1px;}#chatgpt-mermaid-\_r_4o9\_ .cluster text{fill:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4o9\_ .cluster span{color:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4o9\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system,"system-ui","Segoe UI",sans-serif;font-size:12px;background:rgba(255, 255, 255, 0.03137254901960784);border:1px solid rgba(255, 255, 255, 0.082);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_4o9\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4o9\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_4o9\_ .icon-shape,#chatgpt-mermaid-\_r_4o9\_ .image-shape{background-color:rgba(25, 24, 23, 1);text-align:center;}#chatgpt-mermaid-\_r_4o9\_ .icon-shape p,#chatgpt-mermaid-\_r_4o9\_ .image-shape p{background-color:rgba(25, 24, 23, 1);padding:2px;}#chatgpt-mermaid-\_r_4o9\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_4o9\_ .image-shape .label rect{opacity:0.5;background-color:rgba(25, 24, 23, 1);fill:rgba(25, 24, 23, 1);}#chatgpt-mermaid-\_r_4o9\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_4o9\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_4o9\_ .node .neo-node{stroke:rgb(120, 73, 209);}#chatgpt-mermaid-\_r_4o9\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_4o9\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_4o9\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_4o9\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_4o9\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_4o9\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_4o9\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_4o9\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_4o9\_ [data-look="neo"].node .neo-line path{stroke:rgb(120, 73, 209);filter:none;}#chatgpt-mermaid-\_r_4o9\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_4o9\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_4o9\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_4o9\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_4o9\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_4o9\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_4o9\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_4o9\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(206, 176, 251);}#chatgpt-mermaid-\_r_4o9\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(206, 176, 251);}#chatgpt-mermaid-\_r_4o9\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_4o9\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_4o9\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(23, 12, 38);stroke:rgb(65, 47, 92);stroke-width:1px;}#chatgpt-mermaid-\_r_4o9\_ .node rect,#chatgpt-mermaid-\_r_4o9\_ .node circle,#chatgpt-mermaid-\_r_4o9\_ .node ellipse,#chatgpt-mermaid-\_r_4o9\_ .node polygon,#chatgpt-mermaid-\_r_4o9\_ .node path{fill:rgb(44, 24, 74);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_4o9\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_4o9\_ .mermaid-decision .label-container{fill:rgb(23, 12, 38);stroke:rgb(65, 47, 92);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_4o9\_ .edgePaths .flowchart-link{stroke:rgba(255, 253, 251, 0.498);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_4o9\_ .marker{fill:rgba(255, 253, 251, 0.498);stroke:rgba(255, 253, 251, 0.498);}#chatgpt-mermaid-\_r_4o9\_ :root{--mermaid-font-family:-apple-system,"system-ui","Segoe UI",sans-serif;}AI proposes actionValidate schema andevidenceAuthorized?Reject and auditConfirmation required?Representative reviewsQueue executionExecute idempotentlyStore result and auditRetry queueNoYesYesNoApproveRejectTransient failure
+
+The action queue is also a user-facing feature. Representatives should be able to see what Field has done, what is awaiting approval and what failed to synchronize.
+
+## **7. Geospatial intelligence and field activity tracking**
+
+This is where Field becomes substantially more than a conversation-recording application.
+
+Combining authorized GPS context with conversation intelligence allows Field to associate customer interactions with physical addresses, territories, previous visits and future appointments.
+
+### **iOS region monitoring strategy**
+
+Apple limits each application to 20 simultaneously monitored regions or conditions. Therefore, registering every house in a representative's territory as a native geofence is not a viable architecture.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://developer.apple.com\&sz=32)
+
+Apple Developer Documentation+1
+
+
+
+Instead, implement a dynamic region allocation strategy.
+
+Server-defined territory polygon
+
+Currently monitored nearby regions
+
+Representative location and uncertainty
+
+Illustrative geospatial architecture, not an actual representative's location.
+
+**Native geofence allocation**
+
+# **16**
+
+Available nearby regions
+
+# **4**
+
+Reserved regions
+
+Adjust the proposed reservation policy for territory boundaries and important callbacks. The total remains limited to 20 on iOS.
+
+The server can maintain thousands of territory polygons and address points through PostGIS. The device monitors only the most relevant nearby regions.
+
+Recalculate the monitored region set after meaningful location changes, territory changes or scheduled callbacks. Use hysteresis to avoid constantly replacing regions while a representative moves around a neighborhood.
+
+### **Battery-conscious location modes**
+
+| Work state                | Location behavior                            |
+| ------------------------- | -------------------------------------------- |
+| Off duty                  | Stop work-related tracking                   |
+| Active work session       | Adaptive, lower-power location updates       |
+| Approaching a callback    | Temporary increase in accuracy               |
+| Recording an interaction  | Obtain appropriate location evidence         |
+| Representative stationary | Reduce update frequency                      |
+| Poor GPS accuracy         | Mark location as uncertain                   |
+| Background execution      | Use supported OS-managed location mechanisms |
+
+Background location requires explicit permissions and remains subject to operating-system scheduling and restrictions. Field must not promise uninterrupted tracking when suspended or terminated.
+
+### **Server-side geospatial processing**
+
+Use PostGIS functions such as:
+
+```
+ST_Covers(territory.geometry, location_point)
+ST_DWithin(address.geography, location_point, distance_meters)
+ST_Distance(address.geography, location_point)
+```
+
+Maintain spatial indexes and evaluate each event against the territory assignment applicable at the event timestamp.
+
+The server should combine location accuracy, possible address matches, interaction evidence and representative confirmation to establish a visit.
+
+**GPS determines where the representative may be. It does not independently prove that a door was knocked.**
+
+## **8. Offline-first persistence and rendering stability**
+
+Flipboard's bundled defaults and configuration-driven initialization are particularly relevant to our current Field white-screen regression.
+
+The application must have enough local state to render a usable interface without waiting for a network response.
+
+### **Startup architecture**
+
+**Embedded application bundle**
+
+Native shell and safe default configuration
+
+**Initialize persistent root navigator**
+
+Visible startup screen immediately available
+
+**Local database**Schema migration and recovery
+
+**Secure session**Restore identity and authorization
+
+**Login screen**No usable session
+
+**Field Home**Authorized local state
+
+**Asynchronous synchronization**
+
+Remote configuration, data refresh and pending events
+
+The root navigator must mount consistently. Authentication and database initialization should select a visible application state rather than cause components to return `null` indefinitely.
+
+```
+type BootstrapState =
+  | "initializing"
+  | "migrating_database"
+  | "restoring_session"
+  | "signed_out"
+  | "authenticated"
+  | "offline_limited"
+  | "recoverable_error";
+```
+
+Each state needs a corresponding rendered screen.
+
+An offline session must follow an explicit expiry and cached-access policy; local persistence cannot become a way to bypass revoked permissions.
+
+Importantly, SQLite and bundled defaults can eliminate network-dependent startup failures, but they will not automatically resolve a broken Expo Router configuration or native rendering defect. We still need to identify the actual regression.
+
+### **Local persistence**
+
+My recommendation is to use SQLite across Android and iOS instead of adopting Core Data exclusively.
+
+That allows both platforms to share schemas, migrations, synchronization rules and most repository logic.
+
+Store large audio files separately in encrypted application-controlled storage. Keep metadata and upload state in SQLite. Store session secrets in platform-secured storage rather than ordinary database fields.
+
+Proposed local tables:
+
+| Table               | Purpose                                |
+| ------------------- | -------------------------------------- |
+| `local_profile`     | Authorized cached profile              |
+| `local_permissions` | Expiring cached permissions            |
+| `app_config`        | Last-known-good configuration          |
+| `work_sessions`     | Work-session boundaries                |
+| `activity_events`   | Locally captured visits and activity   |
+| `location_events`   | Authorized location evidence           |
+| `recordings`        | Recording metadata and file references |
+| `lead_cache`        | Authorized CRM records                 |
+| `callback_cache`    | Local calendar records                 |
+| `coaching_cache`    | Previously generated feedback          |
+| `outbox`            | Pending server operations              |
+| `sync_cursor`       | Incremental synchronization position   |
+
+Use transactional writes so that creating a local event and inserting its synchronization request either both succeed or both fail.
+
+### **Synchronization state machine**
+
+```
+type SyncState =
+  | "pending"
+  | "uploading"
+  | "acknowledged"
+  | "retry_scheduled"
+  | "authentication_required"
+  | "permission_denied"
+  | "conflict"
+  | "validation_failed";
+```
+
+A server-side authorization failure must never be displayed as a generic offline error. This directly addresses one of the defects we encountered in Field's earlier APKs.
+
+## **9. Remote configuration and OTA updates**
+
+Your Siro inspection provides a useful release-management pattern: Expo OTA updates, production channels and a nonblocking startup configuration.
+
+We should use our own MMG Expo project and update endpoint. The Siro endpoint is a reference artifact only.
+
+### **Configuration hierarchy**
+
+\#chatgpt-mermaid-\_r_4qk\_{font-family:-apple-system,"system-ui","Segoe UI",sans-serif;font-size:14px;fill:rgb(255, 255, 255);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_4qk\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_4qk\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_4qk\_ .error-icon{fill:rgba(255, 255, 255, 0.03137254901960784);}#chatgpt-mermaid-\_r_4qk\_ .error-text{fill:rgb(255, 255, 255);stroke:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4qk\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_4qk\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_4qk\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_4qk\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_4qk\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_4qk\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_4qk\_ .marker{fill:rgba(255, 253, 251, 0.4980392156862745);stroke:rgba(255, 253, 251, 0.4980392156862745);}#chatgpt-mermaid-\_r_4qk\_ .marker.cross{stroke:rgba(255, 253, 251, 0.4980392156862745);}#chatgpt-mermaid-\_r_4qk\_ svg{font-family:-apple-system,"system-ui","Segoe UI",sans-serif;font-size:14px;}#chatgpt-mermaid-\_r_4qk\_ p{margin:0;}#chatgpt-mermaid-\_r_4qk\_ .label{font-family:-apple-system,"system-ui","Segoe UI",sans-serif;color:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4qk\_ .cluster-label text{fill:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4qk\_ .cluster-label span{color:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4qk\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_4qk\_ .label text,#chatgpt-mermaid-\_r_4qk\_ span{fill:rgb(255, 255, 255);color:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4qk\_ .node rect,#chatgpt-mermaid-\_r_4qk\_ .node circle,#chatgpt-mermaid-\_r_4qk\_ .node ellipse,#chatgpt-mermaid-\_r_4qk\_ .node polygon,#chatgpt-mermaid-\_r_4qk\_ .node path{fill:rgb(54, 39, 79);stroke:rgb(120, 73, 209);stroke-width:1px;}#chatgpt-mermaid-\_r_4qk\_ .rough-node .label text,#chatgpt-mermaid-\_r_4qk\_ .node .label text,#chatgpt-mermaid-\_r_4qk\_ .image-shape .label,#chatgpt-mermaid-\_r_4qk\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_4qk\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_4qk\_ .rough-node .label,#chatgpt-mermaid-\_r_4qk\_ .node .label,#chatgpt-mermaid-\_r_4qk\_ .image-shape .label,#chatgpt-mermaid-\_r_4qk\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_4qk\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_4qk\_ .root .anchor path{fill:rgba(255, 253, 251, 0.4980392156862745)!important;stroke-width:0;stroke:rgba(255, 253, 251, 0.4980392156862745);}#chatgpt-mermaid-\_r_4qk\_ .arrowheadPath{fill:rgba(255, 253, 251, 0.4980392156862745);}#chatgpt-mermaid-\_r_4qk\_ .edgePath .path{stroke:rgba(255, 253, 251, 0.4980392156862745);stroke-width:1px;}#chatgpt-mermaid-\_r_4qk\_ .flowchart-link{stroke:rgba(255, 253, 251, 0.4980392156862745);fill:none;}#chatgpt-mermaid-\_r_4qk\_ .edgeLabel{background-color:rgba(25, 24, 23, 1);text-align:center;}#chatgpt-mermaid-\_r_4qk\_ .edgeLabel p{background-color:rgba(25, 24, 23, 1);}#chatgpt-mermaid-\_r_4qk\_ .edgeLabel rect{opacity:0.5;background-color:rgba(25, 24, 23, 1);fill:rgba(25, 24, 23, 1);}#chatgpt-mermaid-\_r_4qk\_ .labelBkg{background-color:rgba(25, 24, 23, 0.5);}#chatgpt-mermaid-\_r_4qk\_ .cluster rect{fill:rgba(255, 255, 255, 0.03137254901960784);stroke:rgba(255, 255, 255, 0.082);stroke-width:1px;}#chatgpt-mermaid-\_r_4qk\_ .cluster text{fill:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4qk\_ .cluster span{color:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4qk\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system,"system-ui","Segoe UI",sans-serif;font-size:12px;background:rgba(255, 255, 255, 0.03137254901960784);border:1px solid rgba(255, 255, 255, 0.082);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_4qk\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(255, 255, 255);}#chatgpt-mermaid-\_r_4qk\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_4qk\_ .icon-shape,#chatgpt-mermaid-\_r_4qk\_ .image-shape{background-color:rgba(25, 24, 23, 1);text-align:center;}#chatgpt-mermaid-\_r_4qk\_ .icon-shape p,#chatgpt-mermaid-\_r_4qk\_ .image-shape p{background-color:rgba(25, 24, 23, 1);padding:2px;}#chatgpt-mermaid-\_r_4qk\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_4qk\_ .image-shape .label rect{opacity:0.5;background-color:rgba(25, 24, 23, 1);fill:rgba(25, 24, 23, 1);}#chatgpt-mermaid-\_r_4qk\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_4qk\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_4qk\_ .node .neo-node{stroke:rgb(120, 73, 209);}#chatgpt-mermaid-\_r_4qk\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_4qk\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_4qk\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_4qk\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_4qk\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_4qk\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_4qk\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_4qk\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_4qk\_ [data-look="neo"].node .neo-line path{stroke:rgb(120, 73, 209);filter:none;}#chatgpt-mermaid-\_r_4qk\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_4qk\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_4qk\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_4qk\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_4qk\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_4qk\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_4qk\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_4qk\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(206, 176, 251);}#chatgpt-mermaid-\_r_4qk\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(206, 176, 251);}#chatgpt-mermaid-\_r_4qk\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_4qk\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_4qk\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(23, 12, 38);stroke:rgb(65, 47, 92);stroke-width:1px;}#chatgpt-mermaid-\_r_4qk\_ .node rect,#chatgpt-mermaid-\_r_4qk\_ .node circle,#chatgpt-mermaid-\_r_4qk\_ .node ellipse,#chatgpt-mermaid-\_r_4qk\_ .node polygon,#chatgpt-mermaid-\_r_4qk\_ .node path{fill:rgb(44, 24, 74);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_4qk\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_4qk\_ .mermaid-decision .label-container{fill:rgb(23, 12, 38);stroke:rgb(65, 47, 92);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_4qk\_ .edgePaths .flowchart-link{stroke:rgba(255, 253, 251, 0.498);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_4qk\_ .marker{fill:rgba(255, 253, 251, 0.498);stroke:rgba(255, 253, 251, 0.498);}#chatgpt-mermaid-\_r_4qk\_ :root{--mermaid-font-family:-apple-system,"system-ui","Segoe UI",sans-serif;}Embedded safe defaultsLast-known-good localconfigurationValidated remoteconfigurationOrganization policy andpermissionsEffective applicationconfiguration
+
+Separate presentation configuration from security policy. Remote feature flags may enable a screen, but they cannot grant authorization to access its underlying data.
+
+Proposed starting configuration:
+
+```
+{
+  "schemaVersion": 1,
+  "configVersion": 12,
+  "cacheTtlSeconds": 900,
+  "minimumSupportedBuild": 8,
+  "features": {
+    "recording": false,
+    "liveVoice": false,
+    "aiCoaching": false,
+    "crmConnectors": false,
+    "backgroundLocation": false
+  },
+  "sync": {
+    "foregroundRefreshSeconds": 60,
+    "batchSize": 50,
+    "retryBaseSeconds": 5,
+    "retryMaxSeconds": 300
+  },
+  "coaching": {
+    "defaultDebriefIntervalMinutes": 120
+  },
+  "appearance": {
+    "theme": "oled-dark",
+    "accent": "#D5AF34",
+    "navigation": "floating-dock"
+  }
+}
+```
+
+These are initial engineering defaults, not established production settings. Battery use, network traffic and server capacity should determine the final intervals.
+
+### **OTA release channels**
+
+| Channel       | Purpose                       |
+| ------------- | ----------------------------- |
+| `development` | Engineering tests             |
+| `preview`     | Physical Pixel acceptance     |
+| `staging`     | Controlled enterprise testing |
+| `production`  | Approved distribution         |
+
+Use a runtime-version policy that prevents JavaScript updates from loading against incompatible native code.
+
+Expo Updates supports runtime compatibility, staged rollouts and rollback mechanisms. Native dependency changes still require a new binary.&#x20;
+
+[image](https://www.google.com/s2/favicons?domain=https://docs.expo.dev\&sz=32)
+
+Expo documentation+2
+
+
+
+Retain an embedded recovery bundle, sign production updates, and test rollback behavior before enabling OTA distribution. Database migrations must also be designed so that rolling back the JavaScript bundle does not corrupt persisted data.
+
+This could considerably reduce the number of full APK builds we need during development once the native foundation is stable.
+
+## **10. Real-time communication — Pronto influence**
+
+Pronto's framework inventory includes OpenTok and other communication-related dependencies. The engineering principle to borrow is separation between durable messaging, realtime event delivery and media transport.
+
+Field should use three complementary services.
+
+| Service           | Responsibility                                      |
+| ----------------- | --------------------------------------------------- |
+| REST API          | Authoritative business writes and history retrieval |
+| WebSocket gateway | Low-latency activity, message and processing events |
+| LiveKit/WebRTC    | Live voice and future audio/video sessions          |
+
+Example realtime event types:
+
+```
+interaction.transcription.completed
+interaction.analysis.completed
+action.approval_required
+action.execution.completed
+lead.updated
+callback.created
+territory.assignment.changed
+coaching.debrief.ready
+message.received
+session.revoked
+```
+
+WebSocket delivery should improve responsiveness but never be the only record of a business operation.
+
+Use persistent server-side event IDs and reconciliation cursors so reconnecting devices can retrieve missed events.
+
+For Connect integration, Field can expose an authorized messaging screen backed by the existing communications API without rebuilding the separate Connect APK during this phase.
+
+## **11. Core backend data model**
+
+I would provision a dedicated MMG PostgreSQL database with PostGIS and an independently configured object-storage service.
+
+Do not reuse the existing PurePulse production database.
+
+| Entity                  | Important fields                                |
+| ----------------------- | ----------------------------------------------- |
+| `organizations`         | ID, name, policies, retention configuration     |
+| `users`                 | Identity, organization, status                  |
+| `representatives`       | User ID, assigned territories, goals            |
+| `territories`           | PostGIS geometry, version                       |
+| `territory_assignments` | Representative, territory, effective dates      |
+| `work_sessions`         | Representative, start/end, permissions          |
+| `location_events`       | Session, geography, accuracy, timestamp         |
+| `activity_events`       | Event ID, type, evidence, disposition           |
+| `interactions`          | Representative, lead, location, consent status  |
+| `recordings`            | Interaction, object key, checksum, duration     |
+| `transcript_segments`   | Interaction, speaker label, start/end, text     |
+| `context_facts`         | Subject, source evidence, confidence            |
+| `leads`                 | Customer details, status, external identifiers  |
+| `callbacks`             | Lead, start/end, time zone, status              |
+| `sales`                 | Representative, product, installation status    |
+| `ai_actions`            | Tool, arguments, policy result, execution state |
+| `coaching_sessions`     | Evidence, strengths, recommendations            |
+| `integrations`          | Provider, organization, authorization scope     |
+| `external_record_links` | Local ID, provider, external ID                 |
+| `jobs`                  | Job type, retry state, execution lease          |
+| `audit_events`          | Actor, operation, result, timestamp             |
+
+All tenant-scoped tables should enforce organization boundaries, including through composite foreign keys and database-level protection where appropriate.
+
+Audio storage should use short-lived authorized access URLs and explicit retention and deletion policies.
+
+## **12. Concrete API contracts**
+
+Create a versioned Field API while preserving existing authentication compatibility for Command and Connect.
+
+| Endpoint                                | Purpose                                 |
+| --------------------------------------- | --------------------------------------- |
+| `POST /api/native/login`                | Existing native authentication          |
+| `POST /api/native/renew`                | Session renewal                         |
+| `POST /api/native/logout`               | Session revocation                      |
+| `GET /api/v1/field/bootstrap`           | Profile, permissions and sync metadata  |
+| `GET /api/v1/field/config`              | Validated remote configuration          |
+| `POST /api/v1/work-sessions`            | Begin authorized work session           |
+| `POST /api/v1/sync/events`              | Upload offline event batch              |
+| `GET /api/v1/sync/changes`              | Incremental server changes              |
+| `POST /api/v1/interactions`             | Create conversation record              |
+| `POST /api/v1/recordings/upload-intent` | Authorized upload URL                   |
+| `POST /api/v1/recordings/:id/complete`  | Verify completed recording upload       |
+| `GET /api/v1/interactions/:id`          | Transcript, extracted facts and actions |
+| `GET /api/v1/actions`                   | Review proposed and executed actions    |
+| `POST /api/v1/actions/:id/approve`      | Authorize pending action                |
+| `POST /api/v1/actions/:id/reject`       | Reject proposed action                  |
+| `GET /api/v1/territories`               | Assigned territory information          |
+| `GET /api/v1/calendar`                  | Representative callbacks                |
+| `POST /api/v1/coaching/debrief`         | Request personalized review             |
+| `GET /api/v1/integrations`              | Authorized connection status            |
+
+These are proposed contracts; only the established native authentication paths have been previously reported in the project.
+
+### **Example offline event synchronization**
+
+Request:
+
+```
+POST /api/v1/sync/events
+Authorization: Bearer <session-token>
+Content-Type: application/json
+```
+
+```
+{
+  "schemaVersion": 1,
+  "events": [
+    {
+      "eventId": "019-example-event-id",
+      "type": "door_knock.proposed",
+      "workSessionId": "ws_001",
+      "occurredAt": "2026-11-27T19:30:00Z",
+      "payload": {
+        "interactionId": "int_001",
+        "latitude": 41.25,
+        "longitude": -96.01,
+        "accuracyMeters": 8,
+        "disposition": "callback_requested"
+      }
+    }
+  ]
+}
+```
+
+Response:
+
+```
+{
+  "results": [
+    {
+      "eventId": "019-example-event-id",
+      "status": "accepted",
+      "serverRecordId": "activity_001",
+      "verificationStatus": "pending_review"
+    }
+  ],
+  "nextCursor": "opaque-server-cursor"
+}
+```
+
+Apply a unique constraint to the organization, authenticated event owner and event ID.
+
+If the same event is submitted after a network timeout, return the original result rather than recording a second door knock. Reject attempts to reuse an idempotency key with different event content.
+
+## **13. Universal CRM integration framework**
+
+The connector architecture is what allows Field to become commercially useful without requiring customers to replace existing software.
+
+```
+interface CRMConnector {
+  verifyConnection(): Promise<ConnectionStatus>;
+
+  findLead(
+    query: LeadLookup
+  ): Promise<ExternalLead | null>;
+
+  upsertLead(
+    lead: AuthorizedLead,
+    idempotencyKey: string
+  ): Promise<ExternalRecord>;
+
+  logActivity(
+    activity: AuthorizedActivity
+  ): Promise<ExternalRecord>;
+
+  syncChanges(
+    cursor?: string
+  ): Promise<ChangePage>;
+
+  revokeConnection(): Promise<void>;
+}
+```
+
+Implement providers behind the same contract.
+
+```
+connectors/
+├── core/
+│   ├── contracts.ts
+│   ├── field-mapping.ts
+│   ├── credentials.ts
+│   ├── conflict-resolution.ts
+│   └── sync-worker.ts
+├── mmg/
+├── salesforce/
+├── hubspot/
+├── google-calendar/
+├── microsoft-graph/
+└── mock/
+```
+
+Salesforce and HubSpot should be initial supported CRM targets. Google Calendar and Microsoft Graph should be initial calendar targets.
+
+Build the mock connector first, followed by a real Salesforce sandbox integration after appropriate authorization.
+
+For two-way synchronization, explicitly designate the authoritative system for each entity or field. Prevent Field and Salesforce from continually overwriting each other's changes.
+
+Calendar integrations also need time-zone handling, daylight-saving transitions, conflict detection and external event IDs.
+
+## **14. Proposed unified repository structure**
+
+Rather than abandoning our existing MMG-Recovery repository, evolve it into a modular monorepo.
+
+```
+MMG-Recovery/
+│
+├── app/                         # Existing Next.js platform
+│   ├── admin/
+│   ├── rep/
+│   ├── connect/
+│   └── api/
+│       ├── native/
+│       └── v1/
+│
+├── mobile/
+│   ├── apps/
+│   │   ├── field/
+│   │   │   ├── app/
+│   │   │   │   ├── _layout.tsx
+│   │   │   │   ├── index.tsx
+│   │   │   │   ├── (auth)/
+│   │   │   │   ├── (workspace)/
+│   │   │   │   └── (sheets)/
+│   │   │   ├── src/
+│   │   │   │   ├── bootstrap/
+│   │   │   │   ├── audio/
+│   │   │   │   ├── intelligence/
+│   │   │   │   ├── location/
+│   │   │   │   ├── persistence/
+│   │   │   │   ├── synchronization/
+│   │   │   │   ├── configuration/
+│   │   │   │   ├── features/
+│   │   │   │   ├── components/
+│   │   │   │   └── theme/
+│   │   │   ├── ios/
+│   │   │   ├── android/
+│   │   │   └── app.config.ts
+│   │   ├── command/             # Frozen
+│   │   └── connect/             # Frozen
+│   ├── modules/
+│   │   ├── mmg-audio/
+│   │   │   ├── ios/
+│   │   │   ├── android/
+│   │   │   └── src/
+│   │   ├── mmg-location/
+│   │   └── mmg-particle-engine/
+│   └── packages/
+│       ├── core/
+│       ├── native-ui/
+│       ├── local-storage/
+│       └── sync/
+│
+├── packages/
+│   ├── contracts/
+│   ├── domain/
+│   ├── authorization/
+│   └── observability/
+│
+├── services/
+│   ├── intelligence/
+│   │   ├── providers/
+│   │   ├── prompts/
+│   │   ├── playbooks/
+│   │   ├── tools/
+│   │   └── evaluations/
+│   ├── geospatial/
+│   ├── connectors/
+│   ├── realtime/
+│   └── workers/
+│
+├── db/
+│   ├── migrations/
+│   ├── seeds/
+│   └── policies/
+│
+├── config/
+│   ├── defaults.json
+│   └── schema.json
+│
+├── tests/
+│   ├── contracts/
+│   ├── integration/
+│   ├── security/
+│   ├── intelligence/
+│   └── mobile/
+│
+├── deploy/
+├── scripts/
+└── docs/
+    ├── architecture/
+    ├── acceptance/
+    └── security/
+```
+
+This is the target organization, not an instruction to immediately move every existing file. Migration should be incremental to avoid introducing another routing or build regression.
+
+Where Expo generates native projects, preserve native customizations through modules and config plugins instead of relying on undocumented manual edits that can be overwritten by prebuild.
+
+## **15. iOS extensions and operating-system integration**
+
+Flipboard's extension architecture is particularly interesting because it demonstrates how a product can extend beyond its primary interface.
+
+Once we have an active Apple developer account and a functional iOS binary, Field should support the following:
+
+Field today
+
+# **42 / 60**
+
+Doors knocked
+
+6 leads
+
+3 sales
+
+WidgetKit
+
+Daily performance widget
+
+Next callback
+
+# **2:30 PM**
+
+Residential fiber follow-up
+
+Assigned territory
+
+Calendar widget
+
+Upcoming appointments
+
+&#x20;**Field shortcuts**
+
+Log visit
+
+Create lead draft
+
+Add callback
+
+App Intents
+
+Fast capture and Shortcuts
+
+&#x20;**Field notification**
+
+Your coaching debrief is ready.
+
+Review your latest sales interactions.
+
+View coaching
+
+Notification extensions
+
+Contextual notification actions
+
+Illustrative future OS-level experiences using fictional data.
+
+| Extension                      | MMG functionality                                       |
+| ------------------------------ | ------------------------------------------------------- |
+| WidgetKit                      | Daily performance, goals and upcoming callbacks         |
+| App Intents                    | Fast activity capture, assistant shortcuts              |
+| Share Extension                | Import authorized addresses, documents or lead drafts   |
+| Notification Service Extension | Process approved notification payloads                  |
+| Notification Content Extension | Rich coaching or callback notifications                 |
+| Live Activities                | Visible active work or recording status where supported |
+| App Groups                     | Restricted shared data between the app and extensions   |
+
+App Groups should contain a minimal, sanitized shared snapshot and a bounded capture queue. Do not place raw customer recordings, unrestricted CRM data or session credentials in a broadly shared container.
+
+The equivalent Android experience would use home-screen widgets, app shortcuts, share targets and notification actions.
+
+# **Implementation roadmap**
+
+## **Phase 1 — Stabilize authentication, rendering and offline persistence**
+
+**Objective:** Establish an application that reliably starts, authenticates, renders and retains authorized local state.
+
+This is our immediate engineering priority.
+
+| Workstream           | Deliverable                                               |
+| -------------------- | --------------------------------------------------------- |
+| Rendering diagnosis  | Identify v6/v7 authenticated white-screen cause           |
+| Root architecture    | Persistent navigator and explicit bootstrap state machine |
+| Authentication       | Reliable login, renewal, logout and session restoration   |
+| Local database       | SQLite migrations and repository interfaces               |
+| Secure storage       | Account-isolated session credentials                      |
+| Offline persistence  | Durable outbox and transaction-safe event capture         |
+| Remote configuration | Embedded defaults and last-known-good cache               |
+| UI                   | Premium native shell and animated idle orb                |
+| Diagnostics          | Sanitized startup milestones and error boundaries         |
+| Distribution         | Reproducible signed local Android builds                  |
+
+**Acceptance criteria:** The physical Pixel must complete cold launch, authenticated rendering, force-stop recovery, session restoration, offline startup, navigation and logout without an indefinite blank screen.
+
+No AI, recording or new native graphics dependency should be allowed to destabilize this foundation.
+
+## **Phase 2 — Conversation capture, coaching and action queue**
+
+**Objective:** Complete the first genuinely intelligent end-to-end Field workflow.
+
+| Workstream            | Deliverable                                     |
+| --------------------- | ----------------------------------------------- |
+| Native audio          | Recording, metering, pause, resume and playback |
+| Particle orb          | Actual audio-reactive rendering                 |
+| Recording persistence | Encrypted local files and resilient uploads     |
+| Object storage        | Authorized upload and retrieval infrastructure  |
+| Transcription         | Provider-independent asynchronous adapter       |
+| Intelligence worker   | Modular extraction and coaching workflows       |
+| Action queue          | Typed proposals, validation and approval        |
+| Lead management       | Internal lead creation and updates              |
+| Calendar              | Internal callback scheduling                    |
+| History               | Recordings, transcripts, actions and feedback   |
+| Coaching              | Interaction reviews and periodic debriefings    |
+
+### **The first complete demonstration**
+
+A representative starts a consented recording.
+
+A fictional customer says:
+
+*"I'm paying $85 a month right now. I might switch, but could you come back Tuesday evening?"*
+
+Field transcribes the interaction, identifies the current service cost, prepares a lead, asks the representative to confirm the callback time, and generates constructive sales coaching.
+
+FIELD · INTERACTION REVIEW
+
+**Conversation analyzed**
+
+Illustrative result
+
+Door knock
+
+Verified in demo
+
+Lead candidate
+
+Ready for review
+
+Tuesday callback
+
+Time required
+
+**Coaching insight**
+
+You uncovered the customer's current spending and established interest. Next time, ask about service reliability and confirm a specific callback time before leaving.
+
+This is the milestone that proves our central product thesis. A polished orb alone does not demonstrate intelligence; the completed workflow does.
+
+## **Phase 3 — Geospatial synchronization, CRM integration and extensions**
+
+**Objective:** Turn Field into an interoperable enterprise sales platform.
+
+| Workstream          | Deliverable                                |
+| ------------------- | ------------------------------------------ |
+| PostGIS             | Territory polygons and spatial indexes     |
+| Native location     | Battery-conscious work-session tracking    |
+| Region allocation   | Dynamic iOS geofence monitoring            |
+| Activity evaluation | Idempotent server-side classification      |
+| Address resolution  | Geocoding and verified address association |
+| CRM framework       | Provider-independent connector contracts   |
+| Salesforce          | Authorized sandbox integration             |
+| Calendar providers  | Google and Microsoft integrations          |
+| Realtime transport  | WebSocket event delivery                   |
+| Live AI voice       | LiveKit/WebRTC assistant sessions          |
+| OTA                 | Signed, controlled update distribution     |
+| Android extensions  | Widgets, shortcuts and notifications       |
+| iOS extensions      | WidgetKit, App Intents and App Groups      |
+
+Completion requires demonstrating that an authorized recorded interaction can become a verified activity record, a lead and a calendar appointment, and synchronize correctly with a third-party test CRM without duplication.
+
+## **Development milestone tracker**
+
+**Implementation acceptance tracker**Mark milestones only after verification
+
+## **0/21**
+
+**Phase 1**
+
+0/6
+
+Diagnose authenticated rendering
+
+Stable native application shell
+
+SQLite offline persistence
+
+Authentication and session acceptance
+
+Remote configuration defaults
+
+Physical Pixel acceptance
+
+**Phase 2**
+
+0/7
+
+Native recording engine
+
+Audio-reactive particle orb
+
+Secure recording storage
+
+Transcription pipeline
+
+Typed AI action queue
+
+Lead and callback automation
+
+Personalized coaching
+
+**Phase 3**
+
+0/8
+
+PostGIS territory service
+
+Native location tracking
+
+CRM connector framework
+
+Salesforce sandbox synchronization
+
+External calendar integration
+
+Realtime voice and events
+
+OTA distribution
+
+Operating-system extensions
+
+## **16. Immediate unified Codex implementation directive**
+
+I would give Codex this architectural instruction next, rather than asking it to install every framework discovered in the four reference applications.
+
+# MMG Field — Reference-Informed Architecture Directive
+
+Our four reference application research repositories are:
+
+- [https://github.com/Mattjhagen/super-ivy-build-info](https://github.com/Mattjhagen/super-ivy-build-info)
+- [https://github.com/Mattjhagen/siro-build-info](https://github.com/Mattjhagen/siro-build-info)
+- [https://github.com/Mattjhagen/pronto-build-info](https://github.com/Mattjhagen/pronto-build-info)
+- [https://github.com/Mattjhagen/flipboard-build-info](https://github.com/Mattjhagen/flipboard-build-info)
+
+Review the available research artifacts and document observed dependencies separately from inferred runtime behavior.
+
+Use these applications as engineering references, not source-code templates.
+
+Our product philosophy remains:
+
+**The representative sells. Field listens, understands, organizes and coaches.**
+
+## Architectural decisions
+
+Retain React Native, Expo and TypeScript as the cross-platform foundation.
+
+Introduce dedicated Swift and Kotlin native modules where necessary for audio, location, graphics and operating-system integration.
+
+Use Super Ivy as the premium native visual and modular intelligence reference.
+
+Use Siro as the cross-platform conversation intelligence and Expo release-management reference.
+
+Use Pronto as the realtime communication architecture reference.
+
+Use Flipboard as the configuration-driven startup, offline persistence and operating-system extension reference.
+
+Do not copy proprietary prompts, application assets, binaries, credentials or private service endpoints.
+
+## Phase 1 — Application foundation
+
+Current exclusive implementation priority:
+
+- Inspect the latest Field stabilization build and source.
+- Resolve authenticated white-screen behavior.
+- Establish a persistent root navigator.
+- Implement explicit, visible bootstrap states.
+- Separate authentication, database initialization and remote synchronization.
+- Implement versioned SQLite persistence.
+- Implement account-isolated local storage.
+- Establish transactional offline event queues.
+- Bundle safe default configuration.
+- Cache validated remote configuration.
+- Preserve secure authentication, authorization and logout.
+- Implement bounded startup timeouts and recovery states.
+- Establish the premium native mobile shell and idle particle orb after stabilization.
+
+Offline persistence must not bypass authorization or session expiry.
+
+Do not assume SQLite alone will fix the existing rendering regression.
+
+## Phase 2 — Conversation intelligence
+
+After physical acceptance of Phase 1:
+
+- Establish native audio capture modules.
+- Implement interruption and route-change handling.
+- Implement actual audio metering and native orb rendering.
+- Implement consented recording, playback and encrypted persistence.
+- Implement durable recording uploads.
+- Establish a provider-independent intelligence worker.
+- Create original versioned MMG prompt and playbook modules.
+- Implement structured transcription and extraction.
+- Implement typed business tools with runtime validation.
+- Create an auditable AI action queue.
+- Implement automatic lead and callback proposals.
+- Implement approved automation policies.
+- Implement evidence-based coaching and periodic debriefings.
+
+AI must use validated backend tools rather than arbitrary database operations.
+
+## Phase 3 — Geospatial intelligence and interoperability
+
+After conversation workflow acceptance:
+
+- Establish dedicated MMG PostgreSQL and PostGIS infrastructure.
+- Implement authorized work-session location collection.
+- Implement battery-conscious location modes.
+- Respect iOS's 20-region monitoring limit.
+- Dynamically prioritize nearby relevant regions.
+- Perform server-side polygon and address evaluation.
+- Implement idempotent geospatial event synchronization.
+- Implement universal CRM and calendar connector contracts.
+- Establish mock connectors before authorized external sandboxes.
+- Support Salesforce, HubSpot, Google Calendar and Microsoft Graph.
+- Implement WebSocket delivery with persistent event reconciliation.
+- Introduce LiveKit/WebRTC for future live assistant functionality.
+- Establish MMG-owned Expo OTA channels, compatible runtime versions and rollback procedures.
+- Prepare Android widgets and shortcuts.
+- Prepare future iOS WidgetKit, App Intents, share and notification extensions using restricted App Groups.
+
+Do not use third-party reference application endpoints.
+
+## Documentation
+
+Create or update:
+
+- ARCHITECTURE.md
+- FIELD-ROADMAP.md
+- FIELD-ACCEPTANCE.md
+- NATIVE-DESIGN-STANDARD.md
+- AI-ARCHITECTURE.md
+- RECORDING-ARCHITECTURE.md
+- CONNECTOR-ARCHITECTURE.md
+- GEOSPATIAL-ARCHITECTURE.md
+- OFFLINE-SYNC-ARCHITECTURE.md
+- RELEASE-ARCHITECTURE.md
+
+Define the target monorepo structure, shared contracts, data models, API endpoints, native module responsibilities, server responsibilities, security boundaries and milestone acceptance criteria.
+
+Implement incrementally. Do not perform a destructive repository restructure.
+
+## Execution restrictions
+
+Field remains the only active application.
+
+Preserve Command and Connect.
+
+Preserve the existing Android package ID, approved launcher icon, signing certificate and local Android build pipeline.
+
+Do not consume unnecessary Expo cloud build allowances.
+
+Do not activate recording of real customers, external AI processing, production CRM integrations or continuous location collection before appropriate authorization and privacy safeguards.
+
+Do not deploy production changes without approval.
+
+Checkpoint verified source changes in the private GitHub repository.
+
+Begin by auditing the existing implementation against Phase 1 and identifying the smallest next change needed to establish stable authenticated rendering.
+
+Provide an implementation report, actual test evidence, remaining blockers and the next physical Pixel acceptance procedure.
+
+## **17. Final architectural recommendation**
+
+The most important decision is to treat Field as an **intelligence platform with a native mobile interface**, rather than a mobile application with a large collection of AI dependencies.
+
+We do not need Kubernetes, multiple media providers, several independent databases or dozens of microservices to prove the product.
+
+On the existing R510, I would initially run the following as separately managed processes:
+
+| Process                   | Responsibility                                  |
+| ------------------------- | ----------------------------------------------- |
+| `mmg-web`                 | Existing platform and API gateway               |
+| `mmg-intelligence-worker` | Transcription, extraction and coaching jobs     |
+| `mmg-sync-worker`         | External synchronization and retries            |
+| PostgreSQL/PostGIS        | Authoritative relational and geospatial records |
+| Object storage            | Protected recordings                            |
+| Realtime gateway          | Authorized event delivery                       |
+
+These new services are proposed, not currently verified as running. LiveKit and local AI models should only be provisioned when their workloads justify them and after benchmarking the R510.
+
+This keeps operating complexity reasonable while allowing individual services to be separated or scaled later.
+
+### **Reference verification and outstanding limitations**
+
+I located all four private GitHub repositories through the connected GitHub service. I also retrieved the Super Ivy reference brief, confirmed its Core Data entity artifacts, and confirmed OpenTok entries in Pronto's framework inventory.
+
+I could not retrieve equivalent reference briefs from the other three repositories at the attempted file paths, and searches for the specified Siro and Flipboard files returned no matches. Therefore, those portions of this synthesis rely on your supplied extraction findings rather than an independent exhaustive repository audit.
+
+The primary remaining blockers are:
+
+- Field's authenticated rendering regression has not yet received successful physical-device acceptance.
+- Dedicated production persistence and secure recording storage remain incomplete.
+- AI providers have not been selected or benchmarked.
+- MMG's actual third-party CRM has not been confirmed.
+- iOS compilation, signing and physical acceptance remain deferred.
+
+No repository files, production services or application configurations were modified in preparing this architecture.
+
+**Ultimately, Super Ivy provides our interaction philosophy, Siro provides our conversation intelligence reference, Pronto provides our communications model, and Flipboard provides our resilience and operating-system integration patterns. MMG Field combines those principles into an original AI-native sales operating environment.**

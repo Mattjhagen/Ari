@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "MMG Field Dev",
+    "slug": "mmg-field-dev",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "mmgfielddev",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "plugins": ["expo-router", "expo-secure-store", "expo-sqlite"],
+    "android": {
+      "package": "com.mmg.field.dev",
+      "adaptiveIcon": { "backgroundColor": "#050505" },
+      "softwareKeyboardLayoutMode": "pan"
+    },
+    "ios": {
+      "bundleIdentifier": "com.mmg.field.dev"
+    },
+    "extra": {
+      "environment": "development",
+      "apiBaseUrl": "http://127.0.0.1:3017"
+    }
+  }
+}

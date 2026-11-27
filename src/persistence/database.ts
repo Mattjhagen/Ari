@@ -1,0 +1,121 @@
+import * as SQLite from 'expo-sqlite';
+import type { FieldConfig, OutboxEvent } from '@/domain/types';
+import { DEFAULT_CONFIG, isValidConfig } from '@/config/defaults';
+
+const DB_NAME = 'mmg-field.db';
+const LATEST_SCHEMA = 1;
+let database: SQLite.SQLiteDatabase | null = null;
+
+export async function openDatabase() {
+  if (!database) database = await SQLite.openDatabaseAsync(DB_NAME);
+  return database;
+}
+
+export async function migrateDatabase() {
+  const db = await openDatabase();
+  await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS local_profile (
+      account_id TEXT PRIMARY KEY NOT NULL, display_name TEXT NOT NULL, role TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS app_config (
+      account_id TEXT PRIMARY KEY NOT NULL, config_json TEXT NOT NULL, config_version INTEGER NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS activity_events (
+      id TEXT PRIMARY KEY NOT NULL, account_id TEXT NOT NULL, type TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS outbox (
+      id TEXT PRIMARY KEY NOT NULL, account_id TEXT NOT NULL, event_type TEXT NOT NULL, payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL, sync_state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
+    );
+    INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('version', '${LATEST_SCHEMA}');
+  `);
+}
+
+export async function saveProfile(profile: { accountId: string; displayName: string; role: string }) {
+  const db = await openDatabase();
+  await db.runAsync(
+    `INSERT OR REPLACE INTO local_profile (account_id, display_name, role, updated_at) VALUES (?, ?, ?, ?)`,
+    profile.accountId, profile.displayName, profile.role, new Date().toISOString(),
+  );
+}
+
+export async function saveLastKnownGoodConfig(accountId: string, config: FieldConfig) {
+  if (!isValidConfig(config)) throw new Error('Config failed validation.');
+  const db = await openDatabase();
+  await db.runAsync(
+    `INSERT OR REPLACE INTO app_config (account_id, config_json, config_version, updated_at) VALUES (?, ?, ?, ?)`,
+    accountId, JSON.stringify(config), config.configVersion, new Date().toISOString(),
+  );
+}
+
+export async function loadLastKnownGoodConfig(accountId: string): Promise<FieldConfig> {
+  const db = await openDatabase();
+  const row = await db.getFirstAsync<{ config_json: string }>('SELECT config_json FROM app_config WHERE account_id = ?', accountId);
+  if (!row) {
+    await saveLastKnownGoodConfig(accountId, DEFAULT_CONFIG);
+    return DEFAULT_CONFIG;
+  }
+  try {
+    const config: unknown = JSON.parse(row.config_json);
+    if (isValidConfig(config)) return config;
+  } catch {
+    // Replace corrupt local configuration with a known-good account-scoped copy.
+  }
+  await saveLastKnownGoodConfig(accountId, DEFAULT_CONFIG);
+  return DEFAULT_CONFIG;
+}
+
+export async function enqueueEvent(event: OutboxEvent) {
+  const db = await openDatabase();
+  await db.withTransactionAsync(async () => {
+    const existing = await db.getFirstAsync<{ account_id: string; event_type: string; payload_json: string }>('SELECT account_id, event_type, payload_json FROM outbox WHERE id = ?', event.id);
+    if (existing && existing.account_id !== event.accountId) throw new Error('Event id already belongs to another account.');
+    if (existing && (existing.event_type !== event.type || existing.payload_json !== JSON.stringify(event.payload))) throw new Error('Event id was reused with different content.');
+    await db.runAsync(
+      `INSERT OR IGNORE INTO activity_events (id, account_id, type, payload_json, created_at) VALUES (?, ?, ?, ?, ?)`,
+      event.id, event.accountId, event.type, JSON.stringify(event.payload), event.createdAt,
+    );
+    await db.runAsync(
+      `INSERT OR IGNORE INTO outbox (id, account_id, event_type, payload_json, created_at, sync_state, attempts) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      event.id, event.accountId, event.type, JSON.stringify(event.payload), event.createdAt, event.syncState, event.attempts,
+    );
+  });
+}
+
+export async function listActivity(accountId: string): Promise<Array<{ id: string; type: string; payload: Record<string, unknown>; createdAt: string; syncState: string }>> {
+  const db = await openDatabase();
+  const rows = await db.getAllAsync<{ id: string; type: string; payload_json: string; created_at: string; sync_state: string }>('SELECT id, type, payload_json, created_at, COALESCE((SELECT sync_state FROM outbox WHERE outbox.id = activity_events.id), \'acknowledged\') as sync_state FROM activity_events WHERE account_id = ? ORDER BY created_at DESC', accountId);
+  return rows.map((row) => ({ id: row.id, type: row.type, payload: JSON.parse(row.payload_json) as Record<string, unknown>, createdAt: row.created_at, syncState: row.sync_state }));
+}
+
+export async function countActivity(accountId: string) {
+  const db = await openDatabase();
+  const row = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) as count FROM activity_events WHERE account_id = ?', accountId);
+  return row?.count ?? 0;
+}
+
+export async function countPendingEvents(accountId: string) {
+  const db = await openDatabase();
+  const row = await db.getFirstAsync<{ count: number }>(`SELECT COUNT(*) as count FROM outbox WHERE account_id = ? AND sync_state = 'pending'`, accountId);
+  return row?.count ?? 0;
+}
+
+export async function clearAccountData(accountId: string) {
+  const db = await openDatabase();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM outbox WHERE account_id = ?', accountId);
+    await db.runAsync('DELETE FROM activity_events WHERE account_id = ?', accountId);
+    await db.runAsync('DELETE FROM local_profile WHERE account_id = ?', accountId);
+    await db.runAsync('DELETE FROM app_config WHERE account_id = ?', accountId);
+  });
+}
+
+export function resetDatabaseForTests() {
+  database = null;
+}
+
+export function setDatabaseForTests(value: SQLite.SQLiteDatabase) {
+  database = value;
+}
