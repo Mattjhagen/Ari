@@ -3,14 +3,23 @@ import type { FieldConfig, OutboxEvent } from '@/domain/types';
 
 jest.mock('expo-sqlite', () => ({ openDatabaseAsync: jest.fn() }));
 
-import { countActivity, countPendingEvents, enqueueEvent, loadLastKnownGoodConfig, saveLastKnownGoodConfig, setDatabaseForTests } from '@/persistence/database';
+import { clearAccountData, countActivity, countPendingEvents, enqueueEvent, loadLastKnownGoodConfig, saveLastKnownGoodConfig, setDatabaseForTests } from '@/persistence/database';
 
 class MemoryDatabase {
   configs = new Map<string, { config_json: string }>();
   activities = new Map<string, { account_id: string; type: string; payload_json: string; created_at: string }>();
   outbox = new Map<string, { account_id: string; event_type: string; payload_json: string; sync_state: string }>();
+  exclusiveTransactionCalls = 0;
+  regularTransactionCalls = 0;
   async execAsync() {}
-  async withTransactionAsync(callback: () => Promise<void>) { await callback(); }
+  async withTransactionAsync() { this.regularTransactionCalls += 1; throw new Error('unexpected non-exclusive transaction'); }
+  async withExclusiveTransactionAsync(callback: (txn: MemoryDatabase) => Promise<void>) {
+    this.exclusiveTransactionCalls += 1;
+    const txn = Object.create(this) as MemoryDatabase;
+    txn.runAsync = this.runAsync.bind(this);
+    txn.getFirstAsync = this.getFirstAsync.bind(this);
+    await callback(txn);
+  }
   async runAsync(sql: string, ...args: unknown[]) {
     if (sql.includes('INSERT OR REPLACE INTO app_config')) this.configs.set(String(args[0]), { config_json: String(args[1]) });
     if (sql.includes('INSERT OR IGNORE INTO activity_events')) this.activities.set(String(args[0]), { account_id: String(args[1]), type: String(args[2]), payload_json: String(args[3]), created_at: String(args[4]) });
@@ -48,11 +57,16 @@ describe('account-scoped persistence', () => {
   it('is idempotent for the same account and rejects cross-account reuse', async () => {
     await enqueueEvent(event('acct-a'));
     await enqueueEvent(event('acct-a'));
+    expect(db.exclusiveTransactionCalls).toBe(2);
+    expect(db.regularTransactionCalls).toBe(0);
     expect(await countActivity('acct-a')).toBe(1);
     expect(await countPendingEvents('acct-a')).toBe(1);
     await expect(enqueueEvent(event('acct-b'))).rejects.toThrow('another account');
     expect(await countActivity('acct-b')).toBe(0);
     await enqueueEvent(event('acct-b', 'evt-b'));
     expect(await countActivity('acct-b')).toBe(1);
+    await clearAccountData('acct-b');
+    expect(db.exclusiveTransactionCalls).toBe(5);
+    expect(db.regularTransactionCalls).toBe(0);
   });
 });

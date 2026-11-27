@@ -12,8 +12,8 @@
 
 ## Physical Pixel procedure
 
-1. On the R510, connect the approved development Pixel with USB debugging enabled.
-2. Verify the Pixel appears in `adb devices -l`. Install the development APK with `adb install /home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`. Launch MMG Field Dev and enter the local development workspace.
+1. Connect the approved development Pixel to the computer running ADB with USB debugging enabled. The acceptance run used the Mac.
+2. Verify the Pixel appears in `adb devices -l`. Copy the development APK from the R510 path in `PROGRESS.md` to the ADB computer, verify its SHA-256, and install it with `adb install -r`. Launch MMG Field Dev and enter the local development workspace.
 3. Confirm cold launch shows a visible bootstrap state and reaches Today.
 4. Force-stop and relaunch; confirm local state restores without a blank screen.
 5. Disable network; confirm offline-limited state and cached Today remain usable.
@@ -21,6 +21,6 @@
 7. Navigate across Today, Activity, Coaching and Settings.
 8. Sign out; confirm session material is cleared and the signed-out screen is visible.
 
-Physical acceptance remains pending. The automated tests use mocked native storage.
+Physical acceptance passed on Pixel 11. The pending sample event survived force-stop and was visible offline. After sign-out and a further force-stop, the device returned to the signed-out screen. Wi-Fi and mobile data were restored following the offline test.
 
 Do not use real customer data or enable recording during this acceptance.

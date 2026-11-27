@@ -21,12 +21,12 @@
 - `EXPO_NO_TELEMETRY=1 npx expo export --platform android` — passed; Android JS bundle emitted to `dist/`.
 - `npx expo prebuild --platform android --no-install --clean` — passed; local `android/` project generated.
 - Native Gradle build — passed on R510 using an isolated SDK with NDK `27.1.12297006`. The ARM64 development APK uses the generated debug signature and includes the JavaScript bundle.
-- Physical Pixel build/launch — pending; `adb devices -l` reports no attached devices.
+- Physical Pixel 11 acceptance — passed over USB ADB from the Mac. Verified cold launch, local demo sign-in, the four navigation views, sample outbox persistence after force-stop, offline cold launch, and signed-out state after relaunch.
 
 ## Blockers
 
-Physical Pixel acceptance is pending. Authentication is a synthetic local demo. The automated tests mock native storage and do not establish native SQLite transaction isolation or runtime navigation. A follow-up on exclusive SQLite writes and offline startup was submitted to the Codex pane. No follow-up code was verified in this APK.
+Authentication remains a synthetic local demo. The refreshed APK includes the Codex follow-up for exclusive native SQLite writes and offline startup fallback. TypeScript and all six Jest tests passed again. The Pixel check exercised the native outbox and startup flow with a single sample activity. Concurrent SQLite writes were not stress-tested.
 
 - APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`
-- SHA-256: `35937a63d8f4fbb3a09bd6a55dd228bc848e3ad140672ce7f69d5b21aaaf84d7`
-- Build log: `/home/matt/MMG-Field-build.eCJhAA/assemble-release.log`
+- SHA-256: `8d8ba24ed82a35360731f987a4bddcbdf229b7ea495fb7577fbbcc7312a93cd9`
+- Build log: `/home/matt/MMG-Field-build.eCJhAA/assemble-pixel.log`

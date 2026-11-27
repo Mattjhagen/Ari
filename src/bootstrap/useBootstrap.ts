@@ -27,11 +27,17 @@ export function useBootstrap() {
       await withTimeout(migrateDatabase(), 'Database migration');
       setState('restoring_session');
       const stored = await withTimeout(readSession(), 'Session restore');
-      const network = await withTimeout(NetInfo.fetch(), 'Network check');
       if (!stored) { setState('signed_out'); return; }
       await withTimeout(loadLastKnownGoodConfig(stored.accountId), 'Config restore');
+      let isOnline = false;
+      try {
+        const network = await withTimeout(NetInfo.fetch(), 'Network check');
+        isOnline = network.isConnected === true;
+      } catch {
+        isOnline = false;
+      }
       setProfile(stored);
-      setState(network.isConnected ? 'authenticated' : 'offline_limited');
+      setState(isOnline ? 'authenticated' : 'offline_limited');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to initialize local Field state.');
       setState('recoverable_error');

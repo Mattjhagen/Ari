@@ -5,6 +5,7 @@ import { DEFAULT_CONFIG, isValidConfig } from '@/config/defaults';
 const DB_NAME = 'mmg-field.db';
 const LATEST_SCHEMA = 1;
 let database: SQLite.SQLiteDatabase | null = null;
+let writeQueue: Promise<void> = Promise.resolve();
 
 export async function openDatabase() {
   if (!database) database = await SQLite.openDatabaseAsync(DB_NAME);
@@ -35,19 +36,19 @@ export async function migrateDatabase() {
 
 export async function saveProfile(profile: { accountId: string; displayName: string; role: string }) {
   const db = await openDatabase();
-  await db.runAsync(
+  await serializeWrite(() => db.runAsync(
     `INSERT OR REPLACE INTO local_profile (account_id, display_name, role, updated_at) VALUES (?, ?, ?, ?)`,
     profile.accountId, profile.displayName, profile.role, new Date().toISOString(),
-  );
+  ).then(() => undefined));
 }
 
 export async function saveLastKnownGoodConfig(accountId: string, config: FieldConfig) {
   if (!isValidConfig(config)) throw new Error('Config failed validation.');
   const db = await openDatabase();
-  await db.runAsync(
+  await serializeWrite(() => db.runAsync(
     `INSERT OR REPLACE INTO app_config (account_id, config_json, config_version, updated_at) VALUES (?, ?, ?, ?)`,
     accountId, JSON.stringify(config), config.configVersion, new Date().toISOString(),
-  );
+  ).then(() => undefined));
 }
 
 export async function loadLastKnownGoodConfig(accountId: string): Promise<FieldConfig> {
@@ -69,19 +70,19 @@ export async function loadLastKnownGoodConfig(accountId: string): Promise<FieldC
 
 export async function enqueueEvent(event: OutboxEvent) {
   const db = await openDatabase();
-  await db.withTransactionAsync(async () => {
-    const existing = await db.getFirstAsync<{ account_id: string; event_type: string; payload_json: string }>('SELECT account_id, event_type, payload_json FROM outbox WHERE id = ?', event.id);
+  await serializeWrite(() => withWriteTransaction(db, async (txn) => {
+    const existing = await txn.getFirstAsync<{ account_id: string; event_type: string; payload_json: string }>('SELECT account_id, event_type, payload_json FROM outbox WHERE id = ?', event.id);
     if (existing && existing.account_id !== event.accountId) throw new Error('Event id already belongs to another account.');
     if (existing && (existing.event_type !== event.type || existing.payload_json !== JSON.stringify(event.payload))) throw new Error('Event id was reused with different content.');
-    await db.runAsync(
+    await txn.runAsync(
       `INSERT OR IGNORE INTO activity_events (id, account_id, type, payload_json, created_at) VALUES (?, ?, ?, ?, ?)`,
       event.id, event.accountId, event.type, JSON.stringify(event.payload), event.createdAt,
     );
-    await db.runAsync(
+    await txn.runAsync(
       `INSERT OR IGNORE INTO outbox (id, account_id, event_type, payload_json, created_at, sync_state, attempts) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       event.id, event.accountId, event.type, JSON.stringify(event.payload), event.createdAt, event.syncState, event.attempts,
     );
-  });
+  }));
 }
 
 export async function listActivity(accountId: string): Promise<Array<{ id: string; type: string; payload: Record<string, unknown>; createdAt: string; syncState: string }>> {
@@ -104,12 +105,30 @@ export async function countPendingEvents(accountId: string) {
 
 export async function clearAccountData(accountId: string) {
   const db = await openDatabase();
-  await db.withTransactionAsync(async () => {
-    await db.runAsync('DELETE FROM outbox WHERE account_id = ?', accountId);
-    await db.runAsync('DELETE FROM activity_events WHERE account_id = ?', accountId);
-    await db.runAsync('DELETE FROM local_profile WHERE account_id = ?', accountId);
-    await db.runAsync('DELETE FROM app_config WHERE account_id = ?', accountId);
-  });
+  await serializeWrite(() => withWriteTransaction(db, async (txn) => {
+    await txn.runAsync('DELETE FROM outbox WHERE account_id = ?', accountId);
+    await txn.runAsync('DELETE FROM activity_events WHERE account_id = ?', accountId);
+    await txn.runAsync('DELETE FROM local_profile WHERE account_id = ?', accountId);
+    await txn.runAsync('DELETE FROM app_config WHERE account_id = ?', accountId);
+  }));
+}
+
+async function withWriteTransaction(db: SQLite.SQLiteDatabase, task: (txn: SQLite.SQLiteDatabase) => Promise<void>) {
+  try {
+    await db.withExclusiveTransactionAsync((txn) => task(txn));
+  } catch (cause) {
+    if (cause instanceof Error && cause.message.includes('not supported on web')) {
+      await db.withTransactionAsync(() => task(db));
+      return;
+    }
+    throw cause;
+  }
+}
+
+function serializeWrite(task: () => Promise<void>) {
+  const next = writeQueue.then(task, task);
+  writeQueue = next.then(() => undefined, () => undefined);
+  return next;
 }
 
 export function resetDatabaseForTests() {
