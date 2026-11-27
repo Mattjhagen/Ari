@@ -73,3 +73,7 @@ The native connector sheet resolves connection status from the provider adapter 
 ### Agent display name
 
 Show an optional “Name your agent” step after successful sign-in, with a skip action and “Field” fallback. Trim and validate user input, persist it per tenant and representative, and support rename and reset in Settings. Existing accounts should reach the app without a blocking migration. Use the display name in Talk and session status. Treat the name as user text and keep it out of policy, authorization and routing identifiers.
+
+### Visual reference decisions
+
+Keep source-linked proactive recommendations apart from stable assistant shortcuts. Preserve the active playback indicator while the user scrolls, and keep audio focus distinct from approval. In Brief, present a concise spoken digest and ordered priorities with traceable source types. In Intel, use an editorial card with source, publication date and relevance, with a scoped handoff to Talk. In Coach, move from conversational goal intake to review and approval, then track evidence and retain a route back to the active goal. Native connector rows show employee email permissions and sync separately and require a valid revocable grant. The Super Ivy footage supplies observed UI transitions and controls. Use fixtures to validate our own state contracts.

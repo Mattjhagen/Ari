@@ -1328,3 +1328,9 @@ After Phase 1.5 Pixel acceptance, introduce original Talk, Actions, Brief, Intel
 - **Onboarding.** Let users optionally name their agent after sign-in. Use “Field” as the default, permit skipping and renaming or resetting later in Settings, and save the display name offline per account. The name is a display preference and conveys no permissions.
 
 Carry scoped context from an Intel story to a Talk question, a Coach roleplay and an explicitly approved goal. Recheck access at each handoff and omit unrelated private information. See [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md) for reference observations and implementation contracts.
+
+## Native motion and reference evidence
+
+A subtle gold-and-purple glitter field is a defining requirement for MMG Field. It sits behind the interface on OLED black, with fine gold particles and quieter but still recognizable purple glints. Both colors respond to physical phone movement with bounded depth parallax that settles smoothly. Keep the field continuous across screens and independent of the conversational orb. Verify the effect on the actual Pixel before accepting Phase 1.5. Reduced motion must leave a legible static composition, and backgrounding must suspend motion work.
+
+Use the Super Ivy recordings for interaction patterns: distinguish proactive recommendations from persistent actions, show the voice session's state through native transitions and accessible controls, and attach briefings, editorial audio and goal intake to the same authorized context. Employee email and connected-app controls must reflect actual grants and synchronization. Use the supplied Field concepts for original briefings and coaching layouts, with fictional data until authorized sources are available. See [Native design standard](NATIVE-DESIGN-STANDARD.md) for the reference audit and [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md) for implementation boundaries.

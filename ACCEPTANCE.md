@@ -38,3 +38,5 @@ Do not use real customer data or enable recording during this acceptance.
 - [ ] No material animation degradation, crash, authenticated blank screen or local-data loss is observed.
 
 Android version code 2 is built and its development signature and native splash resource were verified. Physical installation, viewport checks, tilt and performance remain pending. Install over the current development app with `adb install -r` using the verified APK in PROGRESS.md.
+
+- [ ] Required ambient identity check: fine gold glitter and sparse but clearly visible purple glints respond together to physical tilt on each tab, settle smoothly, stay behind readable content and remain continuous across navigation. Confirm static reduced motion and suspension on backgrounding.

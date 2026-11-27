@@ -40,3 +40,9 @@ After Phase 1.5 device acceptance, prototype Talk, Actions, Brief, Intel and Coa
 4. Add conversational goal intake, goal review and explicit approval. Link milestones, evidence, roleplay and briefing reminders.
 5. Add the connector settings sheet with mock grant and sync adapters. Validate scope inspection, disconnect and context revocation before requesting real provider access.
 6. Validate mobile navigation incrementally. Live audio or enterprise connector activation remains gated by explicit authorization and device acceptance.
+
+### Reference-led acceptance and delivery
+
+- Make subtle, visibly gold-and-purple motion-reactive glitter a Phase 1.5 Pixel acceptance requirement alongside dock, offline and authenticated rendering checks.
+- Prototype sourced proactive cards and persistent actions, then a prioritized daily Brief and editorial Intel with shared playback state.
+- Add evidence-backed conversational coaching, voice-first goals with review and approval, and truthful mock employee email and connector screens before requesting live authorization.
