@@ -31,6 +31,9 @@ ios/
 *.pem
 *.key
 
+# Persistent runtime processing records stay outside source control.
+/backend/data/
+
 # Local dependencies and caches
 node_modules/
 .expo/

@@ -1,6 +1,6 @@
 # MMG Field architecture
 
-MMG Field is an independent React Native + Expo + TypeScript application. The first release establishes a durable native shell before audio, location or external AI providers are introduced.
+Ari (MMG Field) is an independent React Native + Expo + TypeScript application. It has a native shell and a synthetic-only audio pipeline under development; live customer processing remains disabled.
 
 ## Runtime layers
 
@@ -9,12 +9,13 @@ Expo Router shell
   ├─ Bootstrap state machine (always renders a recoverable screen)
   ├─ Feature UI (Today, Activity, Coaching, Settings)
   ├─ SQLite local store (schema migrations + account-scoped rows)
-  ├─ SecureStore session boundary
-  └─ Outbox/sync coordinator (idempotent event delivery)
+  ├─ SecureStore session, API-token and AES key boundary
+  └─ Encrypted audio queue and authenticated retry coordinator
 
-Future, gated layers:
-  Native audio/location modules → provider-independent intelligence worker
-  Typed policy-checked tools → dedicated MMG API/PostgreSQL/PostGIS
+Backend (not deployed): loopback Node API :8787 → authorization → persistent JSON jobs
+  ├─ private R2 adapter → read-back checksum verification and expiring signed reads
+  ├─ Gemini adapter → validated transcript and evidence-grounded coaching
+  └─ ElevenLabs adapter → server-approved voice and private debrief audio
 ```
 
 ## Bootstrap contract
@@ -48,8 +49,21 @@ Appearance storage is validated on read, serialized through a write queue, and r
 
 Talk, Actions, Brief, Intel and Coach will consume authorized context from one engine. The modular workflows, connector grants, approval boundaries and prospective data schemas are specified in [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md).
 
-## Phase 2 audio implementation status
+## Phase 2 cloud intelligence boundary
 
-Today now uses Expo Audio capture with explicit permission, live metering, a visible start/stop control, interruption capture and local native playback. Finalized files are indexed by account in SQLite; Activity shows duration and the real queued/interrupted state. The backend processing function persists job state, uploads R2 objects and performs Gemini transcription/analysis with bounded exponential retry on HTTP 503.
+New native recordings require an explicit synthetic role-play confirmation. Audio is encrypted with per-account AES-256-GCM keys in SecureStore, with account and recording identifiers bound as AAD. The v2 SQLite migration marks pre-v0.3 sessions `unverified`; the queue will not upload those legacy sessions.
 
-The mobile queue is local and durable, but the authenticated upload API/handshake is not connected yet. Therefore local audio is retained and sessions remain queued; the app must not mark cloud acknowledgement or discard pending files. Local demo identity does not authorize backend processing.
+The Android client stores the backend URL and short-lived API token in SecureStore. The API validates an HMAC token, expiry, audience, scope and token ID; account scope comes from its subject. A server-configured revocation list is checked on every request. Synthetic upload requires a synthetic token scope, approved account allowlist and server enable switch; a client header alone cannot authorize work. Live processing requires separate server authorization, and startup currently rejects live-enabled configuration. Account request limits, upload limits and recording metadata bounds are enforced. API binds only to loopback; remote proxy/tunnel access requires separate approval.
+
+The mobile queue serializes foreground/network retries, bounds local storage and duration, encrypts finalized audio with per-account AES-256-GCM, hashes upload content with SHA-256 and checks the receipt. Encryption uses a temporary incomplete file, verifies decryption before final rename, and removes source plaintext only after success. On encryption failure it removes staged plaintext and retains session metadata with an error state. Expo Audio still creates a temporary plaintext source while capture is active; a native encrypted streaming writer is a remaining security improvement. Startup cleanup removes only Ari-derived temporary cache files and incomplete Ari encryption writes, never arbitrary files.
+
+Backend jobs are atomically replaced JSON records under external `ARI_JOB_DIRECTORY`, with mode 0700 directories and mode 0600 files. Startup recovery and retries filter through current authorization. Provider calls recheck authorization before each stage. Gemini uses configured callable candidates and bounded 503 retries; known account-unavailable identifiers are excluded. Transcript segments, timestamps, quote evidence, leads, callbacks and coaching are validated before persistence. River synthesis occurs only after real analysis succeeds and generated audio is stored with an R2 checksum. Signed playback links expire after three minutes. Deletion removes cloud objects and job content; retention cleanup runs every six hours. JSON persistence is a single-host file queue, not a multi-instance transactional database.
+
+Local demo authentication alone is not cloud authorization. The app requires an account-matching eight-hour token minted on the backend. Provider credentials are loaded only from protected backend configuration. The API will not start without `ARI_API_TOKEN_SECRET` (at least 32 characters), an external private job directory, synthetic processing enablement and an explicitly approved development account; it also refuses live-enabled startup. No provider keys are in Expo public configuration.
+
+### Current v0.3 boundaries
+
+- API, worker, queue, Settings panel, onboarding voice selector, voice registry and preview cache have automated test coverage; this is not live pipeline acceptance.
+- Gemini discovery found 49 `generateContent` candidates. Configured `gemini-2.5-flash` returned HTTP 404: provider said it was no longer available to new users. Minimal requests to suggested newer IDs timed out. No callable model or live transcript/coaching is verified.
+- v0.3.1 uses Android versionCode 9 and keeps package `com.mmg.field.dev`; verify signer continuity against archived v0.3.0 after build.
+- R510 service deployment, token provisioning, HTTPS approval, a callable Gemini model, physical upload/recovery/playback and real synthetic end-to-end processing remain open.

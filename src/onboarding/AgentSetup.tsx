@@ -3,6 +3,7 @@ import { ActivityIndicator, KeyboardAvoidingView, PermissionsAndroid, Platform, 
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/theme/colors';
+import { VoicePreferencesPanel } from '@/components/VoicePreferencesPanel';
 
 const steps = [
   { title: 'Microphone', icon: 'mic-outline', permission: PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, why: 'Use your voice to talk with Field when voice sessions are available. Access lets you start a session from the orb.' },
@@ -11,15 +12,15 @@ const steps = [
   { title: 'Calendar', icon: 'calendar-outline', permission: PermissionsAndroid.PERMISSIONS.READ_CALENDAR, why: 'Read access can help Field include appointments and callbacks in a daily briefing.' },
 ] as const;
 
-export function AgentSetup({ initialName, onComplete }: { initialName: string; onComplete: (name: string) => Promise<void> }) {
+export function AgentSetup({ initialName, accountId, onComplete }: { initialName: string; accountId: string; onComplete: (name: string) => Promise<void> }) {
   const [name, setName] = useState(initialName === 'Field' ? '' : initialName);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const insets = useSafeAreaInsets();
-  const permission = page > 1 ? steps[page - 2] : undefined;
+  const permission = page > 2 ? steps[page - 3] : undefined;
   const supported = Platform.OS === 'android' && (permission?.title !== 'Physical activity' || Number(Platform.Version) >= 29);
-  const last = page === steps.length + 2;
+  const last = page === steps.length + 3;
 
   function advance() {
     setMessage('');
@@ -60,11 +61,12 @@ export function AgentSetup({ initialName, onComplete }: { initialName: string; o
         {page > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Previous setup step" disabled={busy} onPress={() => { setMessage(''); setPage(page - 1); }} style={styles.back}>
           <Ionicons name="arrow-back" size={22} color={colors.cream} />
         </Pressable>}
-        <Text style={styles.progress}>SETUP {page + 1} / {steps.length + 3}</Text>
-        <Ionicons name={permission?.icon ?? (page === 0 ? 'sparkles-outline' : page === 1 ? 'chatbubble-ellipses-outline' : 'radio-button-on-outline')} size={34} color={colors.gold} />
-        <Text accessibilityRole="header" style={styles.title}>{permission?.title ?? (page === 0 ? 'Meet your agent' : page === 1 ? 'Name your agent' : 'Start with the orb')}</Text>
-        <Text style={styles.body}>{permission?.why ?? (page === 0 ? 'Set up your workspace in a few steps. Every permission is optional.' : page === 1 ? 'Choose the name that appears under the orb. You can change it in Settings.' : 'Tap the orb on Today to start. Find past conversations from the history button.')}</Text>
+        <Text style={styles.progress}>SETUP {page + 1} / {steps.length + 4}</Text>
+        <Ionicons name={permission?.icon ?? (page === 0 ? 'sparkles-outline' : page === 1 ? 'chatbubble-ellipses-outline' : page === 2 ? 'volume-high-outline' : 'radio-button-on-outline')} size={34} color={colors.gold} />
+        <Text accessibilityRole="header" style={styles.title}>{permission?.title ?? (page === 0 ? 'Meet Ari' : page === 1 ? 'Name your agent' : page === 2 ? 'Choose Ari’s voice' : 'Start with the orb')}</Text>
+        <Text style={styles.body}>{permission?.why ?? (page === 0 ? 'Set up your workspace in a few steps. Every permission is optional.' : page === 1 ? 'Choose the name that appears under the orb. You can change it in Settings.' : page === 2 ? 'Choose the voice Ari uses for coaching and spoken briefings. This only changes presentation.' : 'Tap the orb on Today to start. Find past conversations from the history button.')}</Text>
         {page === 1 && <TextInput accessibilityLabel="Agent name" placeholder="Field" placeholderTextColor={colors.muted} autoCapitalize="words" maxLength={40} value={name} onChangeText={setName} style={styles.input} />}
+        {page === 2 && <VoicePreferencesPanel accountId={accountId} compact />}
         {permission && <Text style={styles.note}>{supported ? 'This build does not read or record data from this permission.' : 'This permission can’t be requested on this device in this build.'}</Text>}
         {message !== '' && <Text accessibilityLiveRegion="polite" style={styles.note}>{message}</Text>}
         {busy && <ActivityIndicator color={colors.gold} />}

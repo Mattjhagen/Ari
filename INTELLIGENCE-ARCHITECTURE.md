@@ -2,6 +2,8 @@
 
 Field is the representative’s personal AI chief of staff and professional development coach. It helps prepare for work, supports authorized actions during the day, and turns evidence into coaching and follow-through afterward.
 
+Delivery is gated by v0.3.1 backend security and the current Phase 1.5 Pixel acceptance gate. The proposed experiences below are roadmap scope; keep the existing four tabs until the native navigation is approved and validated. The full phase order and acceptance gates are in [ROADMAP.md](ROADMAP.md).
+
 ## Experiences and navigation
 
 | Experience | Responsibilities |

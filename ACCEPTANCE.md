@@ -56,14 +56,61 @@ Android version code 2 is built and its development signature and native splash 
 
 Cloud upload authentication and physical microphone/playback acceptance remain outstanding for this source pass.
 
+## Ari v0.3.1 security and cloud integration source gate
+
+### Verified in source/build
+
+- [x] v0.3.0 APK preserved at `artifacts/releases/ari-v0.3.0.apk` before replacing build output; checksum recorded in PROGRESS.md.
+- [x] Server fails closed for synthetic processing unless the server switch and development account allowlist agree with a token synthetic scope. Client header alone does not authorize processing.
+- [x] Processing authorization is checked before upload scheduling, recovery, retry, R2/Gemini/TTS job stages; live processing remains disabled and live-enabled startup is rejected.
+- [x] Expiring HMAC tokens, token-ID revocation foundation, account-scoped rate limits, metadata and size bounds are implemented and backend-tested.
+- [x] Recording duration/local queue limits and AES-GCM finalize/verification/error handling are implemented. No plaintext upload occurs after encryption failure; error metadata is retained. Active native capture still uses Expo Audio's temporary plaintext file.
+- [x] Service template and operator runbook describe isolated persistent storage and loopback-only API on 8787. No service, proxy, tunnel or external endpoint was activated.
+- [x] Gemini unavailable configured models are excluded. Retry and grounded output validation tests pass; provider failures do not generate replacement content.
+- [x] TypeScript passed; Jest 8 suites/16 tests; backend tests 11/11; Android JS export passed.
+- [x] v0.3.1 APK compiled: `artifacts/releases/ari-v0.3.1.apk`, versionCode 9, package `com.mmg.field.dev`, signer continuity verified, SHA-256 recorded in PROGRESS.md.
+- [x] Android launcher label is `Ari`; package ID and signer continuity are preserved.
+- [x] Targeted key-pattern scan found zero credential-like source assignments, zero matches in APK JS bundle and zero matching paths in 10 reachable Git commits. Scan patterns are not a complete security audit.
+
+### Not accepted / external gates
+
+- [ ] A real callable Gemini model. Current `gemini-2.5-flash` returns HTTP 404 (“no longer available to new users”); suggested candidates timed out. Model discovery is not generation acceptance.
+- [ ] Live synthetic audio transcription and transcript-grounded coaching from Gemini.
+- [ ] R510 operator provisions Ari signing secret, isolated job directory and explicitly approved synthetic development account; no Ari service is deployed. Exact setup is in BACKEND-OPERATIONS.md.
+- [ ] Review and approval for any HTTPS proxy/tunnel or external access.
+- [ ] A complete physical device flow: native synthetic recording → encrypted queue → authenticated R2 upload/read-back checksum → real Gemini results → River speech → secure playback; no stage-complete pipeline is verified together.
+- [ ] Physical v0.3.1 microphone, interruption, queue recovery, device playback, retention and deletion acceptance.
+- [ ] No customer audio, paid service or live processing. These require separate approval and compliance review.
+
+The source/build milestone is ready for physical review but **the v0.3.1 cloud acceptance gate is not met**. Do not proceed to v0.4 implementation until provider/backend and physical acceptance gates are resolved.
+
+## Ari v0.3.0 cloud intelligence acceptance
+
+- [x] Preserve v0.2.0 binary before changing build output. Archive copy: `artifacts/releases/ari-v0.2.0.apk`.
+- [x] API uses scoped 8-hour HMAC JWTs; account scope comes only from the verified token. All routes are authenticated and the service defaults to loopback binding.
+- [x] New captures require explicit synthetic role-play confirmation. Existing pre-v0.3 sessions are tagged unverified and cannot enter the cloud queue.
+- [x] Local queued audio uses account-keyed AES-256-GCM with recording/account AAD; SQLite stores attempts, retry times and checksums. Resume reconciles upload acknowledgment before deleting local ciphertext.
+- [x] Backend verifies client SHA-256, R2 write checksum and downloaded object checksum before returning acknowledgment. Jobs use atomic, permission-restricted persistent JSON and restart recovery.
+- [x] Gemini fallback and bounded 503 retries, schema validation, transcript segment timing, quote-grounded coaching and rejection of unsupported outputs are implemented.
+- [x] River is the development TTS fallback. Preview objects are checksum verified and cached in private R2; generated speech and originals use short-lived signed URLs.
+- [x] Activity polls upload/processing status and presents transcript, segments, strengths, weaknesses, objections, coaching evidence, original audio and spoken debrief. Authenticated delete and retention cleanup are implemented.
+- [x] Voice selection is available during onboarding and in Settings. Sia remains the intended production default; server availability defaults to verified River for development; preferences/speed persist per account.
+- [x] Synthetic automated coverage: backend Node tests and mobile Jest include auth/account isolation, checksum handling, idempotency, retries, restart recovery, no fabricated intelligence, and encryption integrity.
+- [x] v0.3.0 Android release APK compiled locally with the embedded JavaScript bundle. `aapt` reports package `com.mmg.field.dev`, version `0.3.0`, versionCode `8`. APK SHA-256: `5ad0305959ec4ab31e8d78468700f5360d9eae0bba92ac57680371e89441f769`.
+- [x] Existing development signer is preserved: new APK and archived v0.2.0 signer certificate SHA-256 both equal `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`. Archived v0.2.0 APK checksum remains `fb5fdc3e8b0c2446e61b3f2b94b1668449630ec3911b05d63c17b7c4d980dc6a`.
+- [ ] Add `ARI_API_TOKEN_SECRET` (32+ random characters) and a persistent writable `ARI_JOB_DIRECTORY` to the protected R510 backend environment. Existing provider keys remain backend-only.
+- [ ] Start Ari API behind the R510 HTTPS reverse proxy and issue an eight-hour token for the app account using `npm run api:token -- local-dev-account`; paste URL/token in Settings.
+- [ ] Gemini’s most recent live generation returned HTTP 503. Only mocked fallback/recovery is verified; no successful live transcription/coaching/debrief pipeline is claimed yet.
+- [ ] Install v0.3.0 on Pixel and verify synthetic upload, R2 checksum receipt, live Gemini output, River TTS, signed playback, offline retries and deletion. Do not use customer recordings. This source pass did not install on a device.
+
 ### Phase 2 source/build status — 2026-11-28
 
 - [x] TypeScript check and Jest: 7 suites / 14 tests pass.
-- [x] Android release APK compiles, contains the JS bundle, and verifies under the existing development debug signer. Package `com.mmg.field.dev`, version `0.2.0`, versionCode 7. SHA-256: `fb5fdc3e8b0c2446e61b3f2b94b1668449630ec3911b05d63c17b7c4d980dc6a`.
+- [x] v0.2.0 Android release APK evidence is retained above as the archived baseline. Current v0.3.0 artifact metadata and signing evidence are recorded in the v0.3 section above.
 - [x] Expo Audio recording control, amplitude metering, elapsed display, stop/finalize, background interruption handling, SQLite session metadata, Activity local playback UI, and persisted account-scoped voice/speed controls are present in source.
 - [ ] Physical device acceptance of permission prompt, microphone capture, amplitude response, interruption recovery, and playback.
-- [ ] App-to-backend authenticated transport, durable encrypted upload queue, checksum-verified R2 acknowledgement, and local deletion after verified upload.
-- [ ] Restart-safe server job queue and client status polling; current job persistence is a local temporary JSON store and no mobile API is connected.
+- [x] App-to-backend authenticated transport, durable encrypted upload queue, checksum-verified R2 acknowledgement, and local deletion after verified upload are implemented and mock-tested.
+- [x] Restart-safe server job queue and client status polling are implemented and mock-tested. R510 service/API deployment is still pending.
 - [ ] Successful Gemini transcription/coaching and complete River debrief stored/played from R2. Latest live Gemini generation returned HTTP 503; no transcript or coaching was fabricated.
-- [ ] Voice preview playback/cache and onboarding voice picker. Current Settings voice/speed preference is local and persistent; River is the available development voice, Sia remains intended default.
-- [ ] Compare APK signer against archived preview certificate before asserting continuity; build uses the repository’s Android Debug signing config.
+- [x] Voice preview playback/cache and onboarding voice picker are implemented against the authenticated server voice catalog.
+- [x] APK signer continuity against archived v0.2.0 certificate is verified as recorded in the v0.3 section above.

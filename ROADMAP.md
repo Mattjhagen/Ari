@@ -1,57 +1,70 @@
-# MMG Field roadmap
+# Ari product roadmap
 
-## Phase 1 — foundation (current)
+This is the approved product direction. Only v0.3.1 security and cloud integration hardening is active. Later phases are roadmap scope and must not begin before their gates.
 
-- [x] Independent Expo/TypeScript app and distinct Android identity
-- [x] Visible bootstrap state machine
-- [x] Versioned SQLite schema and transactional outbox
-- [x] Account-isolated secure session storage
-- [x] Safe default and last-known-good configuration
-- [x] OLED/gold shell with original idle orb
-- [ ] Physical Pixel acceptance on R510
+## Phase 1 — v0.3.1 security and cloud integration hardening (active)
 
-## Phase 2 — conversation intelligence
+- [x] Preserve v0.3.0 signed APK before changing native build output.
+- [x] Gate synthetic uploads, scheduling, recovery, retries and provider calls on backend authorization; require an approved development identity and scoped token.
+- [x] Add token expiry, revocation foundation, API request/upload limits, metadata validation and account-scoped storage keys.
+- [x] Bound recording duration, upload size and local queue; encrypt finalized local audio; retain interrupted metadata and avoid upload on encryption failure.
+- [x] Prepare isolated loopback service configuration, persistent job storage contract and operator runbook. No service or externally reachable endpoint was activated.
+- [x] Remove configured Gemini model IDs the provider explicitly identified as unavailable.
+- [x] Build Android v0.3.1/versionCode 9 and run source checks.
+- [ ] Verify a callable Gemini model and complete a real synthetic audio-to-coaching-to-speech pipeline.
+- [ ] Operator prepares dedicated Ari identity, secret, protected environment and persistent data directory; review before start.
+- [ ] Physical-device v0.3.1 upload, interruption, playback, retention and deletion acceptance.
+- [ ] Only after synthetic acceptance, request separate security/privacy approval before considering live customer processing.
 
-Native audio, consent lifecycle, encrypted recording metadata, provider-independent transcription, typed AI proposals, review queue, lead/callback workflow and coaching.
+### v0.3.1 release gate
 
-## Phase 1.5 — native interaction polish
+Require actual provider responses in a complete synthetic pipeline, service security review, recovery/isolation checks, physical device validation and APK/source association. Model discovery and mocked tests do not meet this gate.
 
-- [x] Approved logo integrated without replacing committed launcher artwork
-- [x] Today-only ambient field and projected depth-shaded orb
-- [x] Shared, lifecycle-safe Accelerometer subscription with system reduced-motion gate
-- [x] Adaptive ambient density and persisted intensity control
-- [x] Accessible native appearance switches and narrow-width layout guards
-- [x] Persisted sample Activity and honest Coaching empty sections
-- [ ] Human Pixel tilt and performance acceptance
+## Phase 1.5 — native visual acceptance (parked at Pixel gate)
 
-## Phase 3 — interoperability
+Keep Today, Activity, Coaching and Settings. Preserve Ari identity, centered particle sphere, Today-only ambient field and accessibility. Complete human tilt, narrow viewport, reduced motion, navigation and performance acceptance before expanded navigation.
 
-Authorized location evidence, PostGIS territory evaluation, mock connectors, CRM/calendar adapters, realtime reconciliation, OTA channels and OS extensions.
+## Phase 2 — v0.4.0 premium native experience
 
-## Phase 2 — audio intelligence
+- OLED black, white, graphite, restrained gold and amethyst; elegant type, negative space, outlined rounded controls, native transitions, subtle haptics and original orb treatments. Keep standard buttons black/white with thin gold outline; use the animated black circular orb for significant interactions; avoid large solid yellow buttons.
+- Resumable animated onboarding: cinematic introduction; secure sign-in boundary; preferred name; optional Ari name; voice and preview; personal/professional interests and goals; permission education; privacy/recording consent; schedule; notification preferences; optional introductory conversation; transition into Today. Save progress and allow optional personalization to be skipped.
+- Give every OS permission its own explanation before prompting: why, feature benefit, use, optionality and later controls. Cover microphone, notifications, background audio, Bluetooth, location, calendar, memory consent and future work email only when an implemented feature needs it. Distinguish OS permissions, Ari consent, system capabilities and external account grants. Handle denial without repeated prompts.
+- Implement Android microphone foreground service and iOS background-audio architecture. Recording should survive lock/background/app switching/offline use where OS support permits; retain visible system/app indicators and handle calls/audio focus, Bluetooth routing, storage pressure, process death and connectivity. Do not promise recovery after force-stop or OS termination.
+- A deliberate start tap may begin only authorized recording. Ordinary taps must not stop it; use hold-to-stop or confirmation and a persistent Android notification with an explicit end action. Physically test screen-off recording.
+- Use provider-independent MMG authentication. SSO vendor is unknown; do not assume one or collect production employee credentials through development forms.
 
-- [x] Native Expo Audio microphone capture, amplitude-driven orb, stop/finalize and interruption state
-- [x] Account-scoped SQLite session persistence and local Activity playback/status
-- [x] Backend R2/Gemini/River job pipeline with persistent state and bounded 503 retry
-- [x] Secure per-account voice/speed preference model and Settings voice selector
-- [ ] Authenticated upload/processing API and retry worker integration with the mobile outbox
-- [ ] Physical microphone/playback acceptance and completed synthetic cloud pipeline
+## Phase 3 — v0.5.0 personal intelligence
 
-## Chief-of-staff experience
+- Add private AI conversation separate from sales recording and team PTT. Help representatives reflect on work, discuss professional challenges, practice objection handling, roleplay, set goals, organize commitments, prepare callbacks and learn.
+- Central microphone ownership states: idle, sales recording, private AI conversation, team transmission, team receiving, coaching playback, interrupted and processing. Require deliberate transitions; never route customer audio to PTT.
+- Account-scoped memory categories: preferences, personal/professional interests, goals, commitments, reminders, learning objectives, coaching insights and important context. Track provenance, recency, confidence and observed-versus-inferred status. Provide review/correction/disable/delete. Do not retain sensitive inferred traits without consent; personal memory/conversation is not manager-visible by default.
+- Durable event-driven/server-scheduled notifications: morning brief, end-of-day reflection, check-ins, goals, commitments/reminders, callbacks, industry news, manager/team updates, approved promotions, incentive changes, verified commissions, calendar items, territory changes and coaching insights.
+- Use Expo Notifications with FCM/APNs as appropriate. Add categories, quiet hours, work schedule/timezone, frequency caps, relevance ranking, deduplication, priority, deep links, history, privacy-safe lock screen previews and suppression during active recording. Never fabricate official company information.
 
-After Phase 1.5 device acceptance, prototype Talk, Actions, Brief, Intel and Coach with isolated fixtures and mock read-only connectors. Build shared context, source-linked actions and briefings first, followed by attributed Intel and evidence-backed Coach. Validate the new dock before replacing the four existing tabs. Live enterprise access, external writes and paid services each require approval. See [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md).
+## Phase 4 — v0.6.0 Ari Intel
 
-## Interactive intelligence milestones
+- Personalized Dreambeans-inspired research with Flipboard-style editorial presentation: industry news, sales education, product knowledge, approved promotions, competitive developments, manager announcements, territory and personal interests.
+- Authorized signals may include explicit interests, consented assistant context, professional goals, coaching objectives, generalized learning topics, role/territory, saved articles and feedback. Never send customer identity, raw private transcript or sensitive conversation details to news search; use minimal privacy-preserving topics.
+- Feed sections may include For You, Your Industry, Technology, Sales and Leadership, Local Market and Personal Interests. Cards retain publisher, canonical URL, publication date and rights-aware image attribution.
+- Actions: read original, listen with Ari, ask Ari, explain relevance, apply knowledge, follow topic, save and mark not interested. Clearly separate generated summary from original reporting and use the selected available voice for audio.
+- Scheduled research retrieves real trustworthy articles, deduplicates and ranks by freshness/quality/relevance, creates attributed summaries and optional spoken morning/end-of-shift briefs. Never invent current news/pricing/company policy. Respect publisher rights; expose personalization controls and reset.
 
-1. Finish the existing Phase 1.5 Pixel gate. Preserve the signed APK and four-tab navigation during acceptance.
-2. Add optional account-scoped agent naming with skip, rename and reset. Introduce a shared session controller and persistent Actions using isolated fixtures. Verify state transitions, independent mute controls and teardown with mock input and output.
-3. Add Brief and editorial Intel fixtures with attribution, bookmarks, topic preferences and local audio controls. Exercise a contextual follow-up from Intel to Talk before adding authorized retrieval.
-4. Add conversational goal intake, goal review and explicit approval. Link milestones, evidence, roleplay and briefing reminders.
-5. Add the connector settings sheet with mock grant and sync adapters. Validate scope inspection, disconnect and context revocation before requesting real provider access.
-6. Validate mobile navigation incrementally. Live audio or enterprise connector activation remains gated by explicit authorization and device acceptance.
+## Phase 5 — v0.7.0 Ari Connect
 
-### Reference-led acceptance and delivery
+- Evolve Today into horizontally swipeable pages: gold recording orb, then purple-accented PTT orb. Provide accessible alternate buttons. Swipes only navigate; they never start/stop audio.
+- Genuine native LiveKit/WebRTC PTT for authorized organization/district/team rooms. Hold requests floor; publish starts only after server grant; release stops immediately. Show membership/current speaker; provide original connection/transmission cues, Bluetooth routing, reconnect handling, stale-audio prevention and background receiving only where supported.
+- Central arbiter blocks transmission during sales recording and suppresses incoming team audio that could contaminate it. PTT is not recorded by default; never automatically transmit microphone audio.
+- Separate contracts for membership, district channels, media tokens, floor control, messaging and notifications. Durable team communications include authorized channels, DMs, announcements, attachments, threads, reactions, delivery state and notifications.
 
-- Make subtle, visibly gold-and-purple motion-reactive glitter on Today a Phase 1.5 Pixel acceptance requirement alongside dock, offline and authenticated rendering checks.
-- Prototype sourced proactive cards and persistent actions, then a prioritized daily Brief and editorial Intel with shared playback state.
-- Add evidence-backed conversational coaching, voice-first goals with review and approval, and truthful mock employee email and connector screens before requesting live authorization.
+## Phase 6 — enterprise integration
+
+- Confirm actual MMG SSO, roles, organization/district permissions and territory assignment; do not invent requirements.
+- Add least-privilege CRM, leads, callbacks, calendar, employee email, approved promotions, commissions, QuickBooks, manager dashboards and training resources as authorized.
+- External writes, financial actions and admin tasks require explicit authority, typed validation, idempotency and audit. Keep private conversation/interests separate from management analytics absent independent authority/consent.
+- Maintain tenant/employee isolation, revocation, and safe treatment of cached context and queued writes.
+
+## Release engineering and universal controls
+
+- Preserve Android package `com.mmg.field.dev`, signing identity, installed data and reproducible local builds.
+- Synthetic content only during development; credentials server-side; no paid activation, production deployment, unrelated R510 changes or externally reachable service without approval.
+- Report actual tests/provider results separately from interfaces/mocks; bind APK artifacts to actual source commits when Git access permits; document all unverified physical behavior.

@@ -84,6 +84,18 @@ Phase 1.5 remains pending human tilt/reduced-motion acceptance on the supervisor
 - GitHub checkpoint was attempted, but this managed workspace mounts `.git` read-only (Git could not create `.git/index.lock`), and the GitHub connector rejected a write because its approval policy is set to never. No remote commit or push occurred; source changes remain in the working tree.
 - Remaining limits: encrypted local audio queue and verified R2 acknowledgement/deletion, durable restart-safe backend job runner/API, full Gemini pipeline success, R2 playback URLs, preview audio caching, onboarding voice picker, and physical device acceptance.
 
+## Ari v0.3.0 cloud intelligence implementation — 2026-11-28
+
+- Archived the verified v0.2.0 APK before touching the build output: `artifacts/releases/ari-v0.2.0.apk`; SHA-256 matches the previous build (`fb5fdc3e8b0c2446e61b3f2b94b1668449630ec3911b05d63c17b7c4d980dc6a`). Existing APK remains intact.
+- Implemented an authenticated loopback backend API. HMAC JWT tokens are eight-hour, account-scoped and limited to recording read/write and voice read. The API refuses non-synthetic upload scope, supports idempotent upload, checks client SHA-256, stores the recording privately in R2, downloads it back to verify checksum, and only then acknowledges.
+- Added persistent SQLite upload metadata, encrypted queued audio files with AES-256-GCM/AAD and device SecureStore keys, bounded exponential retry, network/foreground drain, crash reconciliation and local deletion only after durable checksum acknowledgment. Existing pre-v0.3 recordings migrate as unverified and are excluded from the synthetic-only cloud queue.
+- Added atomic, permission-restricted on-disk backend jobs and startup recovery. Gemini receives the uploaded audio, returns a structured timestamped transcript, then evidence-grounded coaching. Configured model fallback and bounded 503 handling keep failed jobs retryable without fabricating text. The worker writes the River spoken debrief to R2 only after validated Gemini output.
+- Added authenticated Activity polling, timestamped transcript/coaching display, secure signed streaming URLs for original/debrief audio, retry and delete controls, configurable retention and storage quota checks. Added the backend-controlled voice catalog and checksum-verified R2 preview cache. Onboarding and Settings both support voice/speed preference; Sia remains intended default and River is enabled as the verified development fallback.
+- Verification (rerun after native version correction): `npm run typecheck` passed; `npm test -- --runInBand` passed 8 suites / 16 tests; `npm run test:backend` passed 7 Node tests including authenticated transport, account isolation, idempotency, checksum rejection, voice availability, 503 fallback, job recovery, and a no-fabricated-results failure case. All providers used by these automated tests were mocked; they are not live provider acceptance.
+- R510 config inspection printed only names/status and found no `ARI_API_TOKEN_SECRET`. API deployment/token issue therefore remains blocked until the operator adds a random 32+ character signing secret and writable persistent `ARI_JOB_DIRECTORY` to the protected backend environment. The latest known live Gemini result was HTTP 503; no live v0.3 transcript/coaching/debrief is claimed. Previously verified R2 and River provider results remain as recorded above.
+- v0.3.0 native build: `./gradlew --no-daemon --console=plain assembleRelease` passed on the isolated SDK/NDK. APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`, 92 MB, package `com.mmg.field.dev`, version `0.3.0`, versionCode `8`; SHA-256 `5ad0305959ec4ab31e8d78468700f5360d9eae0bba92ac57680371e89441f769`. `aapt` verified package/version and `apksigner` verified signature SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`, matching archived v0.2.0. Archived APK still hashes to `fb5fdc3e8b0c2446e61b3f2b94b1668449630ec3911b05d63c17b7c4d980dc6a`. Narrow scan of the APK for provider-key patterns found no matches. No device install was performed.
+- Source checkpoint: Git writes are unavailable in this managed workspace (`.git` is read-only); no commit or push was attempted for v0.3.0. No R510 service files were modified and no provider credential values were read or emitted.
+
 - APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`
 - SHA-256: `ec61c25a8736d59f9785bc674965ca42dbb54f9514fd45c81b42af5e9c4e1ef3`
 - Build log: `/home/matt/MMG-Field-build.eCJhAA/assemble-logo.log`
@@ -117,3 +129,37 @@ The launcher artwork update was rebuilt locally and installed over the existing 
 - The Android tutorial explains and requests optional microphone, approximate location, physical activity and read-only calendar access. Live capture and provider data retrieval remain inactive.
 - Today centers the named orb, with a separate transcript history view and an animation-only listening preview. Optional sample calendar, manager and role-relevant industry cards default to off and stay out of the listening preview.
 - TypeScript and 12 Jest tests passed. APK SHA-256: `a06808a813042fa0bac32625e7763d0fa8142f35bab87b2fc07ef4b83a6c9b7b`.
+
+## v0.3.1 security and cloud integration pass — 2026-11-28
+
+### Preserved baseline and source/build evidence
+
+- Preserved the prior v0.3.0 APK before changing build output: [ari-v0.3.0.apk](artifacts/releases/ari-v0.3.0.apk), 96,333,960 bytes, SHA-256 `5ad0305959ec4ab31e8d78468700f5360d9eae0bba92ac57680371e89441f769`.
+- Built v0.3.1 locally with `./gradlew --no-daemon --console=plain assembleRelease` on the isolated SDK/NDK. The build passed; Android JS export also passed and produced a 4.63 MB Hermes bundle.
+- APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`; archived copy: [ari-v0.3.1.apk](artifacts/releases/ari-v0.3.1.apk), 96,340,420 bytes; SHA-256 `12e04c25f2857b00e87b6e10cebdaf247250682250ebc1d69740495410269e23`. `aapt` reports launcher label `Ari`.
+- `aapt` verifies `com.mmg.field.dev`, version `0.3.1`, versionCode `9`. Signer SHA-256 remains `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`, matching v0.3.0.
+- `npm run typecheck`: passed. `npm test -- --runInBand`: 8 suites, 16 tests passed. `npm run test:backend`: 11 tests passed.
+- Pattern-based secret review: no key-like source matches, no non-empty credential assignments, no matches in the APK JS bundle, and no matching paths across 10 reachable Git commits. This is a targeted pattern scan, not a complete secret scanner; the managed Codex Security standard scan remained at threat-model initialization over a 71,604-file inventory and did not produce a completed report. Credentials were not read from the protected environment into output.
+
+### Implemented security controls
+
+- Backend authorization gates synthetic upload, job scheduling, startup recovery, explicit retry and each processing-provider stage. Synthetic jobs require server enablement, an allowlisted account and a token carrying `recordings:synthetic`; the request scope header alone is insufficient. Live processing remains disabled and startup fails closed when live processing is enabled.
+- HMAC token checks include expiration, issuance time, audience, known scopes, a random token ID and configurable token-ID revocation. Per-account in-memory request/upload limits, 8 KiB header cap, body limit, duration/timestamp/type/identifier validation and account-derived R2 object prefixes are in place.
+- Added external persistent job directory requirements, restrictive permissions, loopback-only port 8787 configuration, operator systemd template and secure setup/recovery runbook. No R510 service, tunnel, proxy, account or endpoint was activated.
+- Finalized local audio uses account-bound AES-256-GCM, `.part` staging, ciphertext read-back/decryption verification and rename before source cleanup. Encryption failures remove staged plaintext and retain metadata/error state. Startup cleanup targets only Ari-owned derived plaintext cache and incomplete temporary writes. A plaintext Expo Audio source still exists during active capture until finalization; native encrypted streaming is not implemented.
+- Recording duration (10 minutes default), request upload size (15 MiB default) and local queue size (512 MiB with 32 MiB reserve) have code-level bounds. Upload acknowledgement requires checksum match and cloud read-back verification before local encrypted deletion.
+- Gemini candidate list excludes configured model IDs the provider explicitly reported as unavailable. Structured output validation and bounded retries remain in place; failures remain retryable and do not fabricate output.
+
+### Live provider results and release gate
+
+- Gemini authentication/model discovery succeeded historically and in this probe. Discovery returned 49 `generateContent` candidates. The configured `gemini-2.5-flash` returned HTTP 404 with provider status `NOT_FOUND`; sanitized message: “This model ... is no longer available to new users” and recommends `gemini-3.8-flash`. Direct minimal generation attempts at `gemini-3.8-flash`, `gemini-3.7-flash` and `gemini-3.6-flash` timed out before a provider response. No callable model is verified; no live transcription, coaching or end-to-end job is claimed.
+- Historical independent synthetic smoke results remain: R2 upload/download/checksum/signed URL/delete passed with a 42-byte fixture; River TTS returned HTTP 200; Sia TTS returned HTTP 402; LiveKit health and scoped non-publishing token returned HTTP 200. These do not establish a complete integrated pipeline.
+- Full native recording → R2 → Gemini → ElevenLabs → mobile playback has **not** passed end to end. Backend is not deployed and required Ari API secret, approved development-account allowlist and isolated persistent job path are not configured in the service environment. Physical v0.3.1 device acceptance has not been performed.
+
+### Git and deployment status
+
+- HEAD and remote `main` remain at source checkpoint `c2653d43db49cfc7f90e42b0a8c9c3498f898f5f`. `.git` is read-only in this workspace. No commit or push was attempted. The working tree contains earlier v0.3 changes plus this v0.3.1 pass; see `git status --short` for exact paths.
+- No production deployment, external exposure, app installation, paid service activation, customer recording or unrelated R510 change occurred.
+- Operator preparation and secure secret generation/setup commands are documented in [BACKEND-OPERATIONS.md](BACKEND-OPERATIONS.md). Do not run the service or create external access until the operator authorizes it.
+
+The v0.3.1 source/build milestone is ready for supervised physical review; the cloud acceptance gate is still blocked on an actually callable Gemini model, approved backend setup and real synthetic device-to-service acceptance. Phase 1.5 remains parked at its Pixel gate; v0.4+ work remains roadmap-only.

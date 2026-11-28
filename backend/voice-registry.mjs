@@ -6,14 +6,13 @@ const curated = [
   { id: 'eVbXsk380msCd98VvvmQ', name: 'Brady J', role: 'The Coach' },
 ];
 
-/** Resolve provider availability server-side; never return credentials. */
-export async function listAriVoices(apiKey) {
-  const response = await fetch('https://api.elevenlabs.io/v2/voices?voice_type=saved&page_size=100', { headers: { 'xi-api-key': apiKey } });
-  if (!response.ok) throw new Error(`ElevenLabs voice listing failed (${response.status}).`);
-  const body = await response.json();
-  const byId = new Map((body.voices ?? []).map(voice => [voice.voice_id, voice]));
-  return curated.map(voice => {
-    const providerVoice = byId.get(voice.id);
-    return { ...voice, available: Boolean(providerVoice), previewAvailable: voice.id === 'SAz9YHcvj6GT2YYXdXww' && Boolean(providerVoice), unavailableReason: providerVoice ? null : 'Not available in the current account API catalog.' };
-  });
+/** Curated catalog with server-owned availability; no provider API catalog sync. */
+export function listAriVoices(availableVoiceIds = []) {
+  const enabled = new Set(availableVoiceIds);
+  return curated.map(voice => ({
+    ...voice,
+    available: enabled.has(voice.id),
+    previewAvailable: enabled.has(voice.id),
+    unavailableReason: enabled.has(voice.id) ? null : 'Not enabled by the Ari backend.',
+  }));
 }
