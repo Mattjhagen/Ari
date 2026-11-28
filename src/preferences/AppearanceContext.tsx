@@ -2,17 +2,27 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import * as SecureStore from 'expo-secure-store';
 import type { ParticleIntensity } from '@/theme/motion';
 
-export type AppearancePreferences = { ambientParticles: boolean; motionReactive: boolean; reducedMotion: boolean; haptics: boolean; todayCards: boolean; particleIntensity: ParticleIntensity };
-const defaults: AppearancePreferences = { ambientParticles: true, motionReactive: true, reducedMotion: false, haptics: true, todayCards: false, particleIntensity: 'medium' };
+export const todayCardKinds = ['calendar', 'manager', 'intel', 'payout'] as const;
+export type TodayCardKind = typeof todayCardKinds[number];
+
+export type AppearancePreferences = { ambientParticles: boolean; motionReactive: boolean; reducedMotion: boolean; haptics: boolean; todayCards: TodayCardKind[]; dismissedTodayCards: TodayCardKind[]; particleIntensity: ParticleIntensity };
+const defaults: AppearancePreferences = { ambientParticles: true, motionReactive: true, reducedMotion: false, haptics: true, todayCards: [], dismissedTodayCards: [], particleIntensity: 'medium' };
 const key = 'mmg.field.appearance.preferences';
 const Context = createContext<{ preferences: AppearancePreferences; update: (patch: Partial<AppearancePreferences>) => Promise<boolean>; error: string | null }>({ preferences: defaults, update: async () => false, error: null });
 
 export function parseAppearancePreferences(raw: string | null): AppearancePreferences {
   if (!raw) return defaults;
   try {
-    const value = JSON.parse(raw) as Partial<AppearancePreferences>;
+    const value = JSON.parse(raw) as Omit<Partial<AppearancePreferences>, 'todayCards'> & { todayCards?: TodayCardKind[] | boolean };
     if (typeof value.ambientParticles !== 'boolean' || typeof value.motionReactive !== 'boolean' || typeof value.reducedMotion !== 'boolean' || typeof value.haptics !== 'boolean' || !['low', 'medium', 'high'].includes(value.particleIntensity ?? '')) return defaults;
-    return { ...defaults, ...value, todayCards: value.todayCards === true } as AppearancePreferences;
+    const enabled = value.todayCards;
+    const dismissed = value.dismissedTodayCards;
+    return {
+      ...defaults,
+      ...value,
+      todayCards: enabled === true ? ['calendar', 'manager', 'intel'] : todayCardKinds.filter((card) => Array.isArray(enabled) && enabled.includes(card)),
+      dismissedTodayCards: todayCardKinds.filter((card) => Array.isArray(dismissed) && dismissed.includes(card)),
+    } as AppearancePreferences;
   } catch { return defaults; }
 }
 

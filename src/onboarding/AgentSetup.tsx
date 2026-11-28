@@ -31,7 +31,11 @@ export function AgentSetup({ initialName, onComplete }: { initialName: string; o
     setBusy(true);
     try {
       const result = await PermissionsAndroid.request(permission.permission);
-      setMessage(result === PermissionsAndroid.RESULTS.GRANTED ? 'Access granted.' : 'Access skipped. You can continue setup.');
+      if (result === PermissionsAndroid.RESULTS.GRANTED) {
+        advance();
+      } else {
+        setMessage('Access skipped. You can continue setup.');
+      }
     } catch {
       setMessage('Access could not be requested on this device. You can continue setup.');
     } finally {

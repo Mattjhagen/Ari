@@ -13,3 +13,26 @@ ios/
 
 # Local visual reference library
 /branding/references/
+
+# Private reference materials
+/branding/references/
+
+# Build artifacts
+*.apk
+*.aab
+
+# Credentials
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+
+# Local dependencies and caches
+node_modules/
+.expo/
+android/.gradle/
+android/app/build/
