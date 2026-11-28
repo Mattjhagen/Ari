@@ -78,6 +78,21 @@ Cloud upload authentication and physical microphone/playback acceptance remain o
 - [ ] Onboarding picker has previews and applies selection immediately; Settings exposes the same modes, optional high-contrast outdoor mode and reduced motion.
 - [ ] Theme tokens cover all screens and native status/navigation bars; WCAG AA, dynamic type, state cues and theme changes during audio sessions are verified.
 
+## History segmented UI — v0.3.2 Preview 2
+
+- [x] Source model order is Conversations, Recordings, Activity; Conversations is selected on each History open.
+- [x] Header design is left back arrow, prominent History title and upper-right search, using safe-area insets.
+- [x] Only the selected section is visible; all three section scroll views retain position while switching tabs.
+- [x] Haptics honor the existing user preference; segment changes animate subtly.
+- [x] Conversations is empty and does not create fixture records; New conversation explains that private conversations are not available.
+- [x] Recordings preserve session rows and metadata, use chronological ordering, retain playback/transcript/coaching/status, and expose retry/delete through an overflow action.
+- [x] Activity uses the existing account-scoped event rows in chronological order; search filters saved activity and recordings locally.
+- [x] Switching History tabs pauses through the central player lifecycle owner; no tab owns or releases the native player.
+- [x] Initial device visual review displayed Today, Intel, Coaching, Settings, Conversations, Recordings and Activity. Existing recordings were visible.
+- [ ] Device acceptance: visual review of safe area, pill spacing, contrast, touch targets, and smooth transitions.
+- [ ] Device acceptance: repeat History segment changes 20 times, including switching during recording playback and voice preview; confirm no overlap, stale audio or released shared-object exception.
+- [ ] Device acceptance: verify scroll position independently persists across section switching and saved user data remains unchanged.
+
 ## Ari v0.3.1 security and cloud integration source gate
 
 ### Verified in source/build

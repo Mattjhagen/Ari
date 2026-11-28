@@ -9,6 +9,10 @@ export const PRIMARY_TAB_ICONS = {
   Settings: 'settings-outline',
 } as const;
 
+export const HISTORY_SECTIONS = ['Conversations', 'Recordings', 'Activity'] as const;
+export type HistorySection = (typeof HISTORY_SECTIONS)[number];
+export const DEFAULT_HISTORY_SECTION: HistorySection = 'Conversations';
+
 export function getVisibleSurface(tab: PrimaryTab, historyOpen: boolean) {
   return historyOpen ? 'History' : tab;
 }

@@ -26,7 +26,9 @@ Primary navigation is Today, Intel, Coaching and Settings. The Today clock opens
 
 ### Unified History hub (incremental, after crash acceptance)
 
+- Use a safe-area-aware header with gold back arrow, bold History title and upper-right search. Use horizontal pill tabs for Conversations, Recordings and Activity; Conversations is selected on entry. Highlight selection with a thin muted-gold outline and gold text, keep inactive pills neutral, use subtle transitions/haptics and retain independent scroll state. Search the currently available local section only.
 - Conversations: durable private voice/text history, resume with original context, generated titles, chronological grouping, search, pin, rename, archive, delete and start-new. Do not seed fabricated conversations.
+- Until private conversations exist, use an honest empty state and an outlined New conversation control that clearly explains unavailability and does not fabricate a session or expose nonfunctional controls. Future conversation rows may show title, timestamp, chat icon and authorized overflow actions.
 - Recordings: existing authorized work sessions with original audio, transcript, coaching debrief, processing state and synchronization/retry status.
 - Activity: recent work events, follow-ups, completed tasks, reminders and relevant history.
 - Keep private conversation history and employer-authorized recordings strictly separated in authorization, storage, display and retention. Long-term personal memory is a separate user-controlled system, interoperable only through explicit authorized context. Cross-device continuity requires authenticated identity and a secure sync backend; local persistence alone does not provide it.

@@ -41,6 +41,12 @@ The orb is the primary content in Today’s first viewport. Keep it horizontally
 
 ### Orb workspace and first-run tutorial
 
-Today is a quiet orb workspace with a history affordance above and no dashboard content below. The agent name sits beneath the orb with a short tap instruction. The listening animation preview hides the dock and offers a back control and access to conversation history. Historic Activity remains on its dedicated tab.
+Today is a quiet orb workspace with a history affordance above and no dashboard content below. The agent name sits beneath the orb with a short tap instruction. The listening animation preview hides the dock and offers a back control and access to History. Existing Activity lives under History rather than occupying a primary destination.
+
+### History segmented navigation
+
+History is a full-screen native surface with a safe-area-aware header: gold back arrow on the left, prominent left-aligned title, search action on the right. Place Conversations, Recordings and Activity in a horizontal pill segment directly beneath the header. Select Conversations on entry. The active segment uses a thin muted-gold outline and gold text; inactive segments use a neutral outline and secondary text. Keep the segment row visible, show only its selected section, retain independent scroll positions, and use subtle native transitions and configured haptics. Use semantic tokens so the surfaces can support future Light, Dark and System modes.
+
+Conversations uses an outlined New conversation control and an elegant empty state until genuine private conversation storage exists. Do not create fake rows or nonfunctional actions. Once supported, list actual conversations chronologically with title, timestamp, chat icon and permission-checked overflow actions. Recordings must retain every existing session and metadata, expose playback/transcript/coaching/status/retry/delete, and place secondary operations in an accessible overflow menu. Activity uses a compact chronological timeline. Switching History segments pauses playback through the root lifecycle owner; it must never dispose or call methods on the hook-managed Expo Audio player. Search filters only available local data and clearly reports empty results.
 
 First-run setup saves the agent name locally after sign-in. Each Android permission has a separate explanation and opt-in action, with a skip option. Location is approximate and foreground only, and calendar is read-only. Permissions do not activate collection in the local development build. History displays an empty state until a real transcript source is available.

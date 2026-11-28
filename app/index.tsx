@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Alert, AppState, Image, LayoutAnimation, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -24,7 +24,7 @@ import { drainRecordingQueue, recoverInterruptedRecordings, refreshRecordingStat
 import { getAudioUrl } from '@/services/ariApi';
 import { decryptRecordingToCache, deleteQueuedAudio } from '@/services/secureAudioQueue';
 import { useAudioPlayback, useAudioPlaybackOwner } from '@/audio/AudioPlaybackProvider';
-import { getVisibleSurface, PRIMARY_TABS, PRIMARY_TAB_ICONS, type PrimaryTab } from '@/navigation/tabs';
+import { DEFAULT_HISTORY_SECTION, getVisibleSurface, HISTORY_SECTIONS, PRIMARY_TABS, PRIMARY_TAB_ICONS, type HistorySection, type PrimaryTab } from '@/navigation/tabs';
 
 type Tab = PrimaryTab;
 const logo = require('../assets/icon.png');
@@ -56,6 +56,11 @@ export default function Home() {
   const [renameError, setRenameError] = useState(false);
   const [renamePending, setRenamePending] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historySection, setHistorySection] = useState<HistorySection>(DEFAULT_HISTORY_SECTION);
+  const [historySearchOpen, setHistorySearchOpen] = useState(false);
+  const [historySearch, setHistorySearch] = useState('');
+  const historyScrollOffsets = useRef<Record<HistorySection, number>>({ Conversations: 0, Recordings: 0, Activity: 0 });
+  const historyScrollRefs = useRef<Partial<Record<HistorySection, ScrollView | null>>>({});
   const [preview, setPreview] = useState(false);
   const [activities, setActivities] = useState<Array<{ id: string; type: string; payload: Record<string, unknown>; createdAt: string; syncState: string }>>([]);
   const [recordings, setRecordings] = useState<RecordingSession[]>([]);
@@ -103,6 +108,9 @@ export default function Home() {
     setAgentError(false);
     setPreview(false);
     setHistoryOpen(false);
+    setHistorySection(DEFAULT_HISTORY_SECTION);
+    setHistorySearchOpen(false);
+    setHistorySearch('');
     setRename(null);
     if (accountId) {
       void loadAgentName(accountId).then((name) => {
@@ -139,6 +147,14 @@ export default function Home() {
     if (preferences.haptics) void Haptics.selectionAsync();
     setTab(next);
   }
+  function selectHistorySection(next: HistorySection) {
+    if (historySection === next) return;
+    playback.pause();
+    if (preferences.haptics) void Haptics.selectionAsync();
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setHistorySection(next);
+    requestAnimationFrame(() => historyScrollRefs.current[next]?.scrollTo({ y: historyScrollOffsets.current[next], animated: false }));
+  }
 
   const isToday = tab === 'Today';
   const visibleSurface = getVisibleSurface(tab, historyOpen);
@@ -151,7 +167,7 @@ export default function Home() {
           {preview && <Pressable accessibilityRole="button" accessibilityLabel="End animation preview" onPress={() => setPreview(false)} style={styles.iconButton}>
             <Ionicons name="arrow-back" size={24} color={colors.cream} />
           </Pressable>}
-          <Pressable accessibilityRole="button" accessibilityLabel="History" onPress={() => { playback.pause(); setHistoryOpen(true); }} style={styles.iconButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel="History" onPress={() => { playback.pause(); setHistorySection(DEFAULT_HISTORY_SECTION); setHistorySearch(''); setHistorySearchOpen(false); setHistoryOpen(true); }} style={styles.iconButton}>
             <Ionicons name="time-outline" size={25} color={colors.goldBright} />
           </Pressable>
         </View>
@@ -179,16 +195,27 @@ export default function Home() {
     </ScrollView>}
     {!preview && <View style={[styles.dock, { bottom: Math.max(insets.bottom, 8) }]}>{PRIMARY_TABS.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityLabel={item} accessibilityState={{ selected: tab === item }} onPress={() => selectTab(item)} style={[styles.navItem, tab === item && styles.navItemActive]}><Ionicons name={PRIMARY_TAB_ICONS[item] as keyof typeof Ionicons.glyphMap} size={20} color={tab === item ? colors.goldBright : colors.muted} /><Text adjustsFontSizeToFit minimumFontScale={0.78} numberOfLines={1} style={[styles.navLabel, tab === item && styles.navLabelActive]}>{item}</Text></Pressable>)}</View>}
     <Modal visible={visibleSurface === 'History'} animationType="slide" onRequestClose={() => setHistoryOpen(false)}>
-      <View style={[styles.history, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 20 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close history" onPress={() => setHistoryOpen(false)} style={styles.iconButton}>
-          <Ionicons name="arrow-back" size={24} color={colors.cream} />
-        </Pressable>
-        <Text accessibilityRole="header" style={styles.heading}>History</Text>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
-          <Panel title="Conversations"><Text style={styles.cardBody}>Private conversations with Ari will appear here when conversation history is implemented. They remain separate from work recordings and personal memory.</Text><Text style={styles.caption}>No conversations are stored in this development build.</Text></Panel>
-          <Panel title="Recordings"><Text style={styles.cardBody}>Sales recordings and their transcript, coaching, playback, processing and synchronization status.</Text>{recordings.length === 0 ? <Timeline title="No recordings yet" detail="Start an authorized synthetic session from Today." /> : recordings.map(session => <RecordingReview key={session.id} session={session} onChange={() => { if (profile) void listRecordingSessions(profile.accountId).then(setRecordings); }} />)}</Panel>
-          <Panel title="Activity"><Text style={styles.cardBody}>Recent work activity and follow-ups saved to this device.</Text><View style={styles.timeline}>{activities.length === 0 ? <Timeline title="No local events yet" detail="Events will appear here when recorded." /> : activities.map((activity) => <Timeline key={activity.id} title={activity.type === 'activity.created' ? 'Activity captured' : humanizeDisposition(activity.type)} detail={`${humanizeDisposition(String(activity.payload.disposition ?? 'event'))} · ${humanizeSyncState(activity.syncState)} · ${formatActivityDate(activity.createdAt)}`} />)}</View><Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => void saveSample()}><Text style={styles.secondaryButtonText}>Save sample activity</Text></Pressable></Panel>
-        </ScrollView>
+      <View style={[styles.history, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
+        <View style={styles.historyHeader}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to Today" onPress={() => setHistoryOpen(false)} style={styles.historyBack}><Ionicons name="arrow-back" size={24} color={colors.goldBright} /></Pressable>
+          <Text accessibilityRole="header" style={styles.historyTitle}>History</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={historySearchOpen ? 'Close history search' : 'Search history'} onPress={() => { setHistorySearchOpen(open => !open); if (historySearchOpen) setHistorySearch(''); }} style={styles.historySearchButton}><Ionicons name={historySearchOpen ? 'close' : 'search'} size={22} color={colors.goldBright} /></Pressable>
+        </View>
+        {historySearchOpen && <TextInput accessibilityLabel={`Search ${historySection.toLowerCase()}`} placeholder={`Search ${historySection.toLowerCase()}`} placeholderTextColor={colors.muted} value={historySearch} onChangeText={setHistorySearch} autoFocus style={styles.historySearchInput} returnKeyType="search" />}
+        <View accessibilityRole="tablist" style={styles.historySegments}>{HISTORY_SECTIONS.map(section => <Pressable key={section} accessibilityRole="tab" accessibilityState={{ selected: historySection === section }} onPress={() => selectHistorySection(section)} style={[styles.historySegment, historySection === section && styles.historySegmentSelected]}><Text adjustsFontSizeToFit minimumFontScale={0.8} numberOfLines={1} style={[styles.historySegmentText, historySection === section && styles.historySegmentTextSelected]}>{section}</Text></Pressable>)}</View>
+        <View style={styles.historyBody}>
+          <ScrollView ref={ref => { historyScrollRefs.current.Conversations = ref; }} onScroll={event => { historyScrollOffsets.current.Conversations = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={100} style={[styles.historyScroll, historySection !== 'Conversations' && styles.historyScrollHidden]} contentContainerStyle={styles.historyScrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <Pressable accessibilityRole="button" onPress={() => Alert.alert('Conversations are coming soon', 'Private conversations with Ari are not available in this build. No conversation has been created.')} style={styles.newConversation}><Ionicons name="add" size={18} color={colors.goldBright} /><Text style={styles.newConversationText}>New conversation</Text></Pressable>
+            <View style={styles.conversationEmpty}><Ionicons name="chatbubble-ellipses-outline" size={34} color={colors.purpleMuted} /><Text style={styles.conversationEmptyTitle}>Your conversations will appear here</Text><Text style={styles.conversationEmptyCopy}>Private conversations stay separate from work recordings and personal memory.</Text></View>
+          </ScrollView>
+          <ScrollView ref={ref => { historyScrollRefs.current.Recordings = ref; }} onScroll={event => { historyScrollOffsets.current.Recordings = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={100} style={[styles.historyScroll, historySection !== 'Recordings' && styles.historyScrollHidden]} contentContainerStyle={styles.historyScrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {recordings.filter(session => matchesRecordingSearch(session, historySearch)).length === 0 ? <Timeline title={historySearch ? 'No matching recordings' : 'No recordings yet'} detail={historySearch ? 'Try another search.' : 'Start an authorized synthetic session from Today.'} /> : [...recordings].filter(session => matchesRecordingSearch(session, historySearch)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(session => <RecordingReview key={session.id} session={session} historyMode onChange={() => { if (profile) void listRecordingSessions(profile.accountId).then(setRecordings); }} />)}
+          </ScrollView>
+          <ScrollView ref={ref => { historyScrollRefs.current.Activity = ref; }} onScroll={event => { historyScrollOffsets.current.Activity = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={100} style={[styles.historyScroll, historySection !== 'Activity' && styles.historyScrollHidden]} contentContainerStyle={styles.historyScrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {activities.filter(activity => matchesActivitySearch(activity, historySearch)).length === 0 ? <Timeline title={historySearch ? 'No matching activity' : 'No recent activity'} detail={historySearch ? 'Try another search.' : 'Saved work events and follow-ups will appear here.'} /> : <View style={styles.timeline}>{[...activities].filter(activity => matchesActivitySearch(activity, historySearch)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(activity => <Timeline key={activity.id} title={activity.type === 'activity.created' ? 'Activity captured' : humanizeDisposition(activity.type)} detail={`${humanizeDisposition(String(activity.payload.disposition ?? 'event'))} · ${humanizeSyncState(activity.syncState)} · ${formatActivityDate(activity.createdAt)}`} />)}</View>}
+            {!historySearch && <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => void saveSample()}><Text style={styles.secondaryButtonText}>Save sample activity</Text></Pressable>}
+          </ScrollView>
+        </View>
       </View>
     </Modal>
     <Modal visible={rename !== null} animationType="slide" onRequestClose={() => setRename(null)}>
@@ -212,13 +239,16 @@ export default function Home() {
 function humanizeDisposition(value: string) { return value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()); }
 function humanizeSyncState(value: string) { return ({ pending: 'Waiting to sync', acknowledged: 'Saved locally', uploading: 'Syncing' }[value] ?? humanizeDisposition(value)); }
 function formatActivityDate(value: string) { const date = new Date(value); return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+function matchesRecordingSearch(session: RecordingSession, query: string) { const term = query.trim().toLocaleLowerCase(); return !term || [session.createdAt, session.transcript, session.processingState, session.uploadState, session.lastError].some(value => String(value ?? '').toLocaleLowerCase().includes(term)); }
+function matchesActivitySearch(activity: { type: string; payload: Record<string, unknown>; createdAt: string; syncState: string }, query: string) { const term = query.trim().toLocaleLowerCase(); return !term || [activity.type, JSON.stringify(activity.payload), activity.createdAt, activity.syncState].some(value => String(value ?? '').toLocaleLowerCase().includes(term)); }
 function Panel({ title, children }: { title: string; children: React.ReactNode }) { return <View style={styles.panel}><Text style={styles.sectionTitle}>{title}</Text>{children}</View>; }
 function Timeline({ title, detail }: { title: string; detail: string }) { return <View style={styles.timelineRow}><View style={styles.timelineDot} /><View style={styles.timelineCopy}><Text numberOfLines={1} style={styles.cardTitle}>{title}</Text><Text numberOfLines={2} style={styles.cardBody}>{detail}</Text></View></View>; }
-function RecordingReview({ session, onChange }: { session: RecordingSession; onChange: () => void }) {
+function RecordingReview({ session, onChange, historyMode = false }: { session: RecordingSession; onChange: () => void; historyMode?: boolean }) {
   const playback = useAudioPlayback();
   const playbackOwner = `recording:${session.accountId}:${session.id}`;
   const playing = useAudioPlaybackOwner(playbackOwner);
   const [message, setMessage] = useState('');
+  const [expanded, setExpanded] = useState(!historyMode);
   const mounted = useRef(true);
   const temporaryAudio = useRef<string | undefined>(undefined);
   const request = useRef<AbortController | null>(null);
@@ -270,9 +300,19 @@ function RecordingReview({ session, onChange }: { session: RecordingSession; onC
       { text: 'Delete', style: 'destructive', onPress: () => { void removeRecording(session).then(onChange).catch(cause => setMessage(cause instanceof Error ? cause.message : 'Deletion failed.')); } },
     ]);
   }
+  function showMore() {
+    const actions = [
+      { text: 'Cancel', style: 'cancel' as const },
+      ...((session.uploadState === 'pending' || session.uploadState === 'upload_retryable' || session.processingState === 'retryable_error') ? [{ text: 'Retry upload or processing', onPress: () => { void retry(); } }] : []),
+      { text: 'Delete recording', style: 'destructive' as const, onPress: confirmDelete },
+    ];
+    Alert.alert('Recording options', 'Manage this saved session.', actions);
+  }
   const coaching = session.coaching;
-  return <View style={styles.emptySection}>
-    <Text style={styles.cardTitle}>Recording · {Math.floor(session.durationMs / 60000)}:{String(Math.floor(session.durationMs / 1000) % 60).padStart(2, '0')}</Text>
+  return <View style={historyMode ? styles.historyRecording : styles.emptySection}>
+    {historyMode && <View style={styles.historyRecordingHeader}><Pressable accessibilityRole="button" accessibilityLabel={`Show recording details from ${formatActivityDate(session.createdAt)}`} accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} style={styles.historyRecordingToggle}><Ionicons name="mic-outline" size={19} color={colors.goldBright} /><View style={styles.recordingSummary}><Text numberOfLines={1} style={styles.cardTitle}>Sales recording</Text><Text numberOfLines={1} style={styles.historyRecordingDate}>{formatActivityDate(session.createdAt)} · {Math.floor(session.durationMs / 60000)}:{String(Math.floor(session.durationMs / 1000) % 60).padStart(2, '0')}</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Recording options" onPress={showMore} style={styles.recordingOverflow}><Ionicons name="ellipsis-horizontal" size={22} color={colors.muted} /></Pressable></View>}
+    {(!historyMode || expanded) && <View style={historyMode ? styles.historyRecordingDetails : undefined}>
+    {!historyMode && <Text style={styles.cardTitle}>Recording · {Math.floor(session.durationMs / 60000)}:{String(Math.floor(session.durationMs / 1000) % 60).padStart(2, '0')}</Text>}
     <Text style={styles.cardBody}>Upload: {humanizeSyncState(session.uploadState)} · Processing: {humanizeDisposition(session.processingState)}</Text>
     <Pressable accessibilityRole="button" onPress={() => void play('original')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>{playing ? 'Pause audio' : 'Play original recording'}</Text></Pressable>
     {session.processingState === 'complete' && <Pressable accessibilityRole="button" onPress={() => void play('debrief')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Play spoken coaching</Text></Pressable>}
@@ -280,8 +320,9 @@ function RecordingReview({ session, onChange }: { session: RecordingSession; onC
     {coaching && <><Text style={styles.subsection}>Coaching from conversation evidence</Text>{typeof coaching.summary === 'string' && <Text style={styles.cardBody}>{coaching.summary}</Text>}{renderCoachingList('Strengths', coaching.strengths)}{renderCoachingList('Improvement opportunities', coaching.weaknesses)}{renderCoachingList('Objections', coaching.objections)}{renderCoachingList('Actionable coaching', coaching.coaching)}{renderCoachingList('Timestamped evidence', coaching.evidence, true)}</>}
     {session.lastError && <Text style={styles.errorText}>{session.lastError}</Text>}
     {message ? <Text accessibilityLiveRegion="polite" style={styles.caption}>{message}</Text> : null}
-    {(session.uploadState === 'pending' || session.uploadState === 'upload_retryable' || session.processingState === 'retryable_error') && <Pressable accessibilityRole="button" onPress={() => void retry()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Retry upload or processing</Text></Pressable>}
-    <Pressable accessibilityRole="button" onPress={confirmDelete} style={styles.secondaryButton}><Text style={[styles.secondaryButtonText, { color: '#E6A39B' }]}>Delete session and cloud data</Text></Pressable>
+    {!historyMode && (session.uploadState === 'pending' || session.uploadState === 'upload_retryable' || session.processingState === 'retryable_error') && <Pressable accessibilityRole="button" onPress={() => void retry()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Retry upload or processing</Text></Pressable>}
+    {!historyMode && <Pressable accessibilityRole="button" onPress={confirmDelete} style={styles.secondaryButton}><Text style={[styles.secondaryButtonText, { color: '#E6A39B' }]}>Delete session and cloud data</Text></Pressable>}
+    </View>}
   </View>;
 }
 function timestamp(milliseconds: number) { const total = Math.max(0, Math.floor(milliseconds / 1000)); return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`; }
@@ -301,7 +342,33 @@ const styles = StyleSheet.create({
   orbTools: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'flex-end', zIndex: 2 },
   iconButton: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center' },
   agentName: { color: colors.cream, fontSize: 24, fontWeight: '600', letterSpacing: 0.5, marginTop: 10, maxWidth: '85%' },
-  history: { flex: 1, backgroundColor: colors.black, paddingHorizontal: 22, gap: 14 },
+  history: { flex: 1, backgroundColor: colors.black, paddingHorizontal: 20, gap: 12 },
+  historyHeader: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  historyBack: { width: 42, minHeight: 48, alignItems: 'flex-start', justifyContent: 'center' },
+  historyTitle: { flex: 1, color: colors.cream, fontSize: 30, lineHeight: 36, fontWeight: '700' },
+  historySearchButton: { width: 44, minHeight: 48, alignItems: 'flex-end', justifyContent: 'center' },
+  historySearchInput: { minHeight: 44, borderWidth: 1, borderColor: colors.line, borderRadius: 22, paddingHorizontal: 16, color: colors.cream },
+  historySegments: { flexDirection: 'row', gap: 8, paddingVertical: 2 },
+  historySegment: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5, borderWidth: 1, borderColor: colors.line, borderRadius: 24 },
+  historySegmentSelected: { borderColor: colors.goldMuted },
+  historySegmentText: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  historySegmentTextSelected: { color: colors.goldBright },
+  historyBody: { flex: 1, minHeight: 0 },
+  historyScroll: { flex: 1 },
+  historyScrollHidden: { display: 'none' },
+  historyScrollContent: { paddingTop: 10, paddingBottom: 28 },
+  newConversation: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 15, borderWidth: 1, borderColor: colors.goldMuted, borderRadius: 24 },
+  newConversationText: { color: colors.goldBright, fontSize: 13, fontWeight: '600' },
+  conversationEmpty: { minHeight: 260, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 12 },
+  conversationEmptyTitle: { color: colors.cream, fontSize: 18, lineHeight: 24, fontWeight: '600', textAlign: 'center' },
+  conversationEmptyCopy: { maxWidth: 320, color: colors.muted, fontSize: 13, lineHeight: 20, textAlign: 'center' },
+  historyRecording: { borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: 8 },
+  historyRecordingHeader: { minHeight: 54, flexDirection: 'row', alignItems: 'center' },
+  historyRecordingToggle: { flex: 1, minWidth: 0, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  recordingSummary: { flex: 1, minWidth: 0 },
+  historyRecordingDate: { color: colors.muted, fontSize: 11, marginTop: 4 },
+  recordingOverflow: { width: 42, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  historyRecordingDetails: { paddingBottom: 10 },
   renameInput: { color: colors.cream, minHeight: 52, borderRadius: 14, borderColor: colors.line, borderWidth: 1, paddingHorizontal: 14 },
   screen: { flex: 1, backgroundColor: 'transparent' }, content: { padding: 20, paddingTop: 58 }, center: { flex: 1, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', padding: 30 }, authLogo: { width: 116, height: 116, borderRadius: 30, marginBottom: 18 }, eyebrow: { color: colors.gold, fontSize: 11, letterSpacing: 2.4, fontWeight: '700' }, title: { color: colors.cream, fontSize: 30, lineHeight: 36, textAlign: 'center', fontWeight: '600', marginTop: 14 }, subtitle: { color: colors.muted, fontSize: 15, lineHeight: 23, textAlign: 'center', marginTop: 12, maxWidth: 310 }, heading: { color: colors.cream, fontSize: 23, fontWeight: '600', marginTop: 6 }, headerIdentity: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1, minWidth: 0 }, headerCopy: { flexShrink: 1, minWidth: 0 }, headerLogo: { width: 34, height: 34, borderRadius: 10 }, topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }, statusPill: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.line, borderRadius: 20, paddingVertical: 8, paddingHorizontal: 10 }, statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.success, marginRight: 6 }, statusText: { color: colors.muted, fontSize: 10 }, orbStage: { flex: 1, alignItems: 'center', justifyContent: 'center' }, orbStatus: { color: colors.muted, fontSize: 15, letterSpacing: 0.4, marginTop: 8, textAlign: 'center' }, primaryButton: { backgroundColor: colors.gold, paddingVertical: 14, paddingHorizontal: 19, borderRadius: 24, marginTop: 25 }, primaryButtonText: { color: colors.black, fontWeight: '700', fontSize: 14 }, caption: { color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 16 }, metrics: { flexDirection: 'row', gap: 9, marginTop: 14 }, metric: { flex: 1, backgroundColor: 'rgba(17,16,14,.8)', borderRadius: 18, padding: 13, borderWidth: 1, borderColor: colors.line }, metricValue: { color: colors.cream, fontSize: 23, fontWeight: '600' }, metricLabel: { color: colors.muted, fontSize: 12, marginTop: 4 }, metricDelta: { color: colors.gold, fontSize: 10, marginTop: 10 }, sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 28, marginBottom: 12 }, sectionTitle: { color: colors.cream, fontSize: 17, fontWeight: '600' }, subsection: { color: colors.gold, fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', marginTop: 22, marginBottom: 6 }, goldText: { color: colors.gold, fontSize: 12 }, card: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(25,23,20,.9)', borderRadius: 20, padding: 14, borderWidth: 1, borderColor: colors.line }, cardIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(213,175,52,.12)', marginRight: 12 }, cardTitle: { color: colors.cream, fontSize: 14, fontWeight: '600' }, cardBody: { color: colors.muted, fontSize: 13, lineHeight: 20, marginTop: 6 }, cardAction: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center', marginLeft: 10 }, dock: { position: 'absolute', left: 12, right: 12, minHeight: 60, flexDirection: 'row', backgroundColor: 'rgba(22,20,18,.94)', borderWidth: 1, borderColor: colors.line, borderRadius: 26, paddingVertical: 6, paddingHorizontal: 4 }, navItem: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 2 }, navItemActive: { backgroundColor: 'rgba(213,175,52,.10)', borderRadius: 18 }, navLabel: { color: colors.muted, fontSize: 10, fontWeight: '600' }, navLabelActive: { color: colors.goldBright }, panel: { backgroundColor: 'rgba(17,16,14,.86)', borderRadius: 24, padding: 20, marginTop: 24, borderWidth: 1, borderColor: colors.line }, secondaryButton: { borderWidth: 1, borderColor: colors.goldMuted, borderRadius: 22, paddingVertical: 12, alignItems: 'center', marginTop: 22 }, secondaryButtonText: { color: colors.goldBright, fontWeight: '600' }, timeline: { marginTop: 22, gap: 18 }, timelineRow: { flexDirection: 'row', gap: 12, minWidth: 0 }, timelineCopy: { flex: 1, minWidth: 0 }, timelineDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.gold, marginTop: 5 }, emptySection: { borderBottomWidth: 1, borderBottomColor: colors.line, paddingBottom: 10, marginTop: 6 }, emptyText: { color: colors.muted, fontSize: 12 }, errorText: { color: '#E6A39B', fontSize: 12, marginTop: 10 }, emptyRow: { backgroundColor: 'rgba(213,175,52,.06)', padding: 14, borderRadius: 16, marginTop: 8 }, settingRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.line }
 });

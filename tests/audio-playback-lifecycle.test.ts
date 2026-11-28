@@ -53,4 +53,19 @@ describe('single-owner audio player lifecycle', () => {
     expect(owner.getOwner()).toBe('recording-b');
     expect(fake.calls).toEqual(['replace', 'play']);
   });
+
+  it('keeps the root player usable across repeated History section switches', async () => {
+    const fake = mockPlayer();
+    const owner = new AudioPlaybackLifecycle(fake.player);
+    for (let index = 0; index < 20; index += 1) {
+      await owner.playAfter(`history-recording-${index}`, async () => `recording-${index}.m4a`);
+      expect(owner.pause()).toBe(true);
+      expect(owner.isActive()).toBe(true);
+    }
+    expect(await owner.playAfter('history-voice-preview', async () => 'preview.mp3')).toBe(true);
+    owner.dispose();
+    fake.release();
+    expect(owner.pause()).toBe(false);
+    expect(fake.calls).toHaveLength(62);
+  });
 });

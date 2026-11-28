@@ -176,3 +176,12 @@ The launcher artwork update was rebuilt locally and installed over the existing 
 - Operator preparation and secure secret generation/setup commands are documented in [BACKEND-OPERATIONS.md](BACKEND-OPERATIONS.md). Do not run the service or create external access until the operator authorizes it.
 
 The v0.3.1 source/build milestone is ready for supervised physical review; the cloud acceptance gate is still blocked on an actually callable Gemini model, approved backend setup and real synthetic device-to-service acceptance. Phase 1.5 remains parked at its Pixel gate; v0.4+ work remains roadmap-only.
+
+## Ari v0.3.2 Preview 2 — History refinement (2026-11-28)
+
+- Replaced stacked History section cards with default-selected Conversations, Recordings and Activity pill tabs. Added safe-area header, local search, independent section scroll offsets, subtle transition/haptics, chronological work lists and truthful Conversations empty state.
+- Preserved root-owned centralized playback. Added regression coverage for 20 History section transitions and released-player lifecycle handling.
+- Verification: `npm run typecheck` passed; Jest 11 suites / 28 tests passed; backend Node tests 11/11 passed; isolated Android release build succeeded in 8m43s.
+- Archived `artifacts/releases/ari-v0.3.2-preview.2.apk` (95,614,296 bytes), version 0.3.2 / versionCode 11 / package `com.mmg.field.dev`; SHA-256 `47d3df0ec9e0fa50d70c20f35231242d4acc9a4e4874ebbd4a2e7f010e3d2a51`. APK signature matches preserved Preview 1. Its embedded Android bundle is present. Preview 1 checksum was reverified and its archive was not overwritten.
+- Initial physical-device visual review displayed Today, Intel, Coaching, Settings and all three History sections. Existing recordings were visible. Playback, search and stress testing remain unverified.
+- The APK was built from a dirty workspace. Exact correspondence to the reviewed source checkpoint remains unverified.

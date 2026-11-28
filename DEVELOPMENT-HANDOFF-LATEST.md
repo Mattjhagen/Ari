@@ -1,210 +1,116 @@
-# Ari v0.3.2 Preview 1 — Final Development Handoff
+# Ari v0.3.2 Preview 2 — Development Handoff
 
-**Checkpoint date:** 2026-11-28
-**Build:** Android release variant · Ari `0.3.2` · versionCode `10`
-**Package:** `com.mmg.field.dev`
-**Source base:** `7ec1121d75cd2670841ef1cbcc01b54eb89c3597`
-**Provenance:** The original APK was built from a dirty workspace. The release tag records the reviewed source checkpoint. Exact APK-to-commit correspondence remains **unverified**. No clean rebuild was used to establish correspondence.
+**Date:** 2026-11-28
+**Version / Android build:** 0.3.2 / versionCode 11
+**Application label / package:** Ari / `com.mmg.field.dev`
+**Source branch / inspected HEAD:** `main` / `7ec1121d75cd2670841ef1cbcc01b54eb89c3597`
+**Build/source relationship:** Preview 2 was built from the current dirty workspace snapshot. Exact APK-to-commit correspondence remains unverified. The release tag identifies the separately reviewed source checkpoint reconciled on top of Preview 1 checkpoint `db17ef3`.
 
 ## Executive summary
 
-Since v0.3.1 Preview 2, Ari received an Expo Audio shared-object lifecycle correction, a single root-owned playback architecture, source regressions for released-player teardown, continued native recording reliability work, processing-job lock foundations, and the approved navigation change. The primary tabs are Today, Intel, Coaching and Settings. Today’s clock opens a History hub with separate Conversations, Recordings and Activity sections. Existing local account-scoped recording and activity data is read without a destructive migration.
+This checkpoint refines History into a top-level segmented destination with Conversations, Recordings and Activity. Conversations is selected by default. The sections retain their own scroll positions, the History header has a left back control and right search control, and search filters the local recording and activity data. The existing centralized audio playback owner remains above the screen tree.
 
-TypeScript passed; Jest passed 11 suites/26 tests; backend tests passed 11/11; Android prebuild and release compilation succeeded. The APK package/version/bundle and signing continuity are verified. The user reported that initial navigation worked on a physical device. The full repeated-navigation, playback and recording acceptance matrix remains open. No live cloud requests were made in this pass; the complete intelligence pipeline is not accepted.
+The Expo Audio teardown crash remediation from the preceding checkpoint remains in place. A lifecycle regression now exercises 20 repeated History section changes while the root-owned player remains usable. The Preview 2 Android release build succeeded, and its package and signing certificate match Preview 1. Automated checks passed. The initial physical-device visual review was completed after the build.
 
-This private prerelease distributes the original APK tested by the user.
+**Readiness:** the initial visual review is complete. Functional device acceptance remains pending. Cloud intelligence and production processing are not accepted or enabled.
 
-## Changes since v0.3.1 Preview 2
+## Changes since Preview 1
 
-### Implemented in source and tested
+- Replaced the vertically stacked History section cards with three horizontal pill tabs: Conversations, Recordings and Activity.
+- Added the safe-area-aware History header with a gold back arrow, large left-aligned title and upper-right search control.
+- Kept each section mounted with its own scroll view and restored its scroll offset when returning to the section.
+- Added subtle layout transition and haptic feedback on section selection.
+- Added chronological lists for recordings and activity. Recording secondary retry/delete actions are presented in the row overflow menu; playback, transcript and coaching remain available from the recording entry.
+- Added an honest Conversations empty state and outlined New conversation affordance. Since private Ari conversations do not exist yet, the action reports that the feature is unavailable and creates no fake record.
+- Added a navigation regression asserting the section order/default and an audio lifecycle regression for repeated section changes.
+- Updated GOAL.md, ROADMAP.md, ARCHITECTURE.md, NATIVE-DESIGN-STANDARD.md, ACCEPTANCE.md and PROGRESS.md with the approved design and acceptance status.
 
-- Replaced independently hook-owned review/voice players with one root `AudioPlaybackProvider` and one Expo Audio player shared by feature requests.
-- Playback ownership is keyed by recording or account voice preview. Owner-scoped pause is idempotent; replacing ownership serializes playback. Pending preview/audio URL requests abort when their component leaves. Late URI resolution is invalidated by generation and owner checks. Tab changes, route changes and opening History stop active playback.
-- Added tests that model `ERR_USING_RELEASED_SHARED_OBJECT`, cancellation after teardown, serialized playback, idempotent pause and account/session owner isolation.
-- Changed primary destinations to Today, Intel, Coaching and Settings. Intel presents an honest empty state pending attributable content. Today’s clock opens History. History separates Conversations, Recordings and Activity; the existing saved sessions and activity events continue to use their existing local account-scoped rows. Recording review retains original/debrief playback, transcript, coaching evidence, processing/sync status, retry and delete operations.
-- Added account-scoped microphone arbitration foundation and recording interruption/route metadata support. Recording uses explicit synthetic-roleplay confirmation, a 10-minute local duration cap and confirmation before stop.
-- Added persistent background-recording audio mode/configuration and app-background metadata checkpoints; the Expo Audio foreground service is configured. This has not been physically proven for lock-screen duration, force-stop recovery or custom notification stop actions.
-- Added SQLite schema support for audio-route metadata and queue recovery guard for an active in-memory recording.
-- Added per-job processing/retention lock helpers and a tombstoned delete helper in the worker module. The API server does not yet route deletion through that helper, so delete-vs-worker race remediation is **incomplete**.
-- Updated permanent product docs with unified History, conversation privacy separation and adaptive appearance direction.
+## Audio crash remediation
 
-### Roadmap-only
+The confirmed crash was `ERR_USING_RELEASED_SHARED_OBJECT` during passive-effect teardown: a screen called `AudioPlayer.pause()` after Expo Audio had released the hook-managed shared player. The implementation now gives the application one root-owned playback player in `AudioPlaybackProvider`; screens access the shared controller rather than creating or disposing hook-managed players. The Expo hook lifecycle owns native release. The lifecycle helper protects asynchronous playback operations and avoids using a released player. Screen changes pause through the shared owner.
 
-- Segmented History tabs for Conversations, Recordings and Activity are requested and pending. The reviewed source renders stacked History sections.
+The regression suite covers component disposal, asynchronous cancellation, released-object errors and 20 repeated History section transitions. It does not replace physical stress testing across all four tabs, recording playback and voice preview. The user reports that Preview 1 navigation crash symptoms appeared resolved on a physical device; that is user-reported acceptance evidence, not a Preview 2 test result.
 
-- Private voice/text conversation storage, resume-with-context, automatic titles, chronology, search, pin, rename, archive, delete, new conversation and authenticated cross-device continuity. History’s Conversations section is an honest future-state explanation; it contains no fabricated rows.
-- Long-term personal memory remains separate from conversation history, with explicit user-controlled context flow and independent review/correction/disable/delete controls to be implemented later.
-- Personalized Intel retrieval, article cards and imagery, attribution, summaries, article actions and notifications. No articles are fabricated.
-- Application-wide Light, Dark and System appearance (System default), live OS preference changes, onboarding previews, Settings controls, outdoor contrast option and reduced motion as part of centralized semantic theme tokens. Existing particle/motion preferences are not this theme system.
-- Full private assistant, genuine LiveKit client media/PTT, team messaging and MMG SSO.
+The earlier `radius: null` React Native warning was reported for investigation. This source checkpoint does not establish a device-verified resolution for that warning.
 
-## Expo Audio crash: confirmed cause and remediation
+## History functionality and continuity architecture
 
-The installed SDK 54 source for `expo-audio/src/ExpoAudio.ts` creates `useAudioPlayer` through `useReleasingSharedObject`. The installed `expo-modules-core/src/hooks/useReleasingSharedObject.ts` releases the native shared object in hook cleanup on unmount. Before this fix, `RecordingReview` and `VoicePreferencesPanel` also called `player.pause()` in passive unmount cleanup. This permitted a native method call against an already released shared object and matches the reported `ERR_USING_RELEASED_SHARED_OBJECT` exception.
+**Implemented:** segmented navigation, safe-area header, local search across recordings and activity, chronological recording/activity lists, recordings’ existing playback/transcript/coaching/status and retry/delete paths, section scroll retention, accessible tab selection, transition and haptic feedback, and honest empty state for Conversations.
 
-Now only the root provider calls `useAudioPlayer`; feature components do not own or release native player objects. Provider disposal invalidates requests and notifies listeners without calling player methods; Expo’s hook remains the only native release owner. Playback requests are owner-scoped and asynchronous results are checked before `replace()`/`play()`. Feature cleanup aborts network work and requests pause only for its own active owner. Automated tests validate lifecycle behavior with a fake that throws after release. These tests are not physical-device acceptance.
+**Not implemented:** private text/voice conversation persistence, generated titles, resume/context continuity, cross-device synchronization, conversation search/pin/rename/archive/delete, long-term personal memory, and populated task/reminder activity feeds. The New conversation control does not create a conversation. No fabricated conversation data is displayed. Existing recordings and their local metadata are retained.
 
-The separate Android warning `Unsupported type for radius property: Null` was investigated by source scan; no explicit null radius/border-radius style was found in application source/tests. Its caller remains unknown pending a physical logcat stack trace.
+Recordings represent employer-authorized work sessions; future Ari conversations must remain in a separate personal-history store with explicit user controls. That privacy boundary is documented as an architectural requirement, not yet an implemented conversation feature.
 
-## Navigation and unified History
+## Appearance roadmap
 
-The four primary tabs are **Today, Intel, Coaching, Settings**. The Today top-right clock opens a History hub with:
+Light, Dark and System appearance selection, system-change observation, onboarding previews, outdoor contrast and reduced-motion preferences remain roadmap requirements. This checkpoint does not implement a centralized theme provider or claim every screen is tokenized. Existing black, white, gold and purple styling is preserved. The new History components should be migrated to semantic tokens as part of the appearance implementation.
 
-1. **Conversations** — future private Ari conversation history; currently empty and not persisted.
-2. **Recordings** — authorized work sessions with playback/transcript/coaching/status and retry/delete controls.
-3. **Activity** — recent account-scoped local work activity/events.
-
-Private conversations must remain separate from employer-authorized recordings in APIs, storage, permissions, display and retention. Conversation history is distinct from long-term personal memory; neither is automatically merged into the other. Existing Activity/recording data is not migrated or deleted. Navigation unit tests verify the four tab names/order and Today-to-History surface, but no 20-cycle device test was possible.
-
-## Feature status
-
-| Area | Status |
-|---|---|
-| Root Expo Audio playback ownership and cancellation guards | Implemented; unit regressions pass |
-| RecordingReview and Settings voice previews | Use centralized player; source regression passes, physical interruption test pending |
-| Native recording | Expo Audio capture, metering, synthetic-only confirmation, duration cap, deliberate stop confirmation and session persistence implemented; physical background/interruption recovery unverified |
-| Android screen-off/background recording | Configured through Expo Audio background recording; foreground-service behavior and OS notification acceptance pending Pixel test |
-| Recording notification with user stop action | Ongoing recording visibility is configured/requested; custom persistent stop action is not verified/accepted |
-| Microphone ownership | Process-local arbiter foundation covers current sales capture and future owner categories; real assistant/PTT paths not implemented |
-| Durable encrypted queue | Existing account-scoped encrypted finalized queue, retries and checksum acknowledgement source remains; no live backend/device flow in this pass |
-| History Recordings and Activity | Existing local data surfaced without destructive migration; source available, device data-preservation test pending |
-| Conversations | Placeholder description only; no stored or fabricated conversations |
-| Intel | Truthful empty state; no connector or article content |
-| Light/Dark/System appearance | Roadmap-only |
-| Backend job serialization | Worker lock helpers implemented; API deletion wiring/race fix incomplete |
-
-## Automated verification and build
+## Testing and build evidence
 
 - `npm run typecheck` — passed.
-- `npm test -- --runInBand` — passed: 11 suites, 26 tests.
-- `npm run test:backend` — passed: 11 tests.
-- `EXPO_NO_TELEMETRY=1 HOME=/tmp npx expo config --type public` — passed; SDK 54 and package/version settings confirmed.
-- Isolated Expo Android prebuild and Gradle `assembleRelease` — passed in 9m 22s. Build generated under `/tmp`, not the repository Android project.
-- `git diff --check` — passed after final report formatting.
-- Targeted embedded APK scan — zero embedded `.env`/`backend.env` files and zero matches for tested Google key, AWS access-key, and ElevenLabs/Gemini/R2 credential-assignment patterns. This is not a full source/history secret scan.
-- No provider smoke tests were run as part of this build. The automated build session had no device attached. Initial navigation was subsequently reported working by the user.
+- `npm test -- --runInBand` — 11 suites, 28 tests passed.
+- `npm run test:backend` — 11 tests passed.
+- Android release build — `BUILD SUCCESSFUL` in 8m 43s from an isolated temporary source copy. The repository `android/` tree was not built in place.
+- Expo public configuration — SDK 54, package `com.mmg.field.dev`, version 0.3.2, Android versionCode 11.
+- `aapt dump badging` — package/version/build verified from APK.
+- APK includes `assets/index.android.bundle` (3,050,896 bytes); bundle contains the new History UI markers.
+- `apksigner verify` — valid. Preview 2 signer SHA-256 is `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`, identical to archived Preview 1.
+- APK targeted bundle scan found no Gemini key-pattern, ElevenLabs header name, AWS access-key pattern or backend.env reference. This is a narrow APK check, not a full source or Git-history secret scan.
+- `adb devices -l` — no device attached. No on-device checks were run during the build session. The subsequent review is recorded below.
+- `git diff --check` — passed for the reconciled changes.
 
-## Cloud and security blockers
+### Preview 2 artifact
 
-Previously recorded isolated synthetic provider results, not repeated in this pass:
+- APK: `artifacts/releases/ari-v0.3.2-preview.2.apk`
+- Size: 95,614,296 bytes
+- SHA-256: `47d3df0ec9e0fa50d70c20f35231242d4acc9a4e4874ebbd4a2e7f010e3d2a51`
+- Checksum file: `artifacts/releases/ari-v0.3.2-preview.2.apk.sha256` — verified with `sha256sum -c`.
+- Versioned report: `artifacts/releases/ari-v0.3.2-preview.2-DEVELOPMENT-HANDOFF.md`
+- Preview 1 archive and checksum remain unchanged; its checksum was reverified.
 
-- **Cloudflare R2:** synthetic upload/download, checksum comparison, signed URL read and deletion passed in a prior smoke test. No persistent test object was intended.
-- **Gemini:** model discovery is not successful generation. The configured legacy model previously returned HTTP 404 (`NOT_FOUND`, unavailable to new users); candidate generation requests timed out and a later structured request returned HTTP 503. Real synthetic transcription and transcript-grounded coaching remain unverified.
-- **ElevenLabs:** River synthetic speech generation previously returned HTTP 200. Sia remains the intended production default; earlier Sia synthesis returned HTTP 402. This build did not call ElevenLabs.
-- **LiveKit:** prior health and scoped token-generation checks passed with microphone publishing disabled. Native client media, organization/district/team authorization and floor control are not implemented or accepted.
+## Physical-device review
 
-Outstanding controls and limitations:
+The initial visual review on a physical Android device showed Today, Intel, Coaching and Settings. All three History sections displayed: Conversations, Recordings and Activity. Existing recordings were visible in Recordings. Playback, search and repeated-navigation or audio lifecycle stress testing remain unverified. Full device acceptance is pending.
 
-- The Ari backend is not activated for this release. Authenticated mobile-to-service upload, durable job execution, provider calls and playback have not passed together end to end.
-- Production/live-customer processing remains disabled. Development auth is local demo; cloud access requires separately minted, scoped backend authorization.
-- Existing server-side fail-closed synthetic authorization, token expiry/revocation foundation, account limits and account isolation have backend test coverage, but service deployment/operations and live review remain open.
-- Captured audio is temporarily plaintext in the Expo Audio output until finalization/encryption. Encryption failure attempts cleanup and retains metadata; if cleanup cannot be confirmed, the user is warned. A native encrypted streaming capture writer is not implemented.
-- Deletion/worker serialization is not fully wired through the API; delete-vs-worker race acceptance is outstanding.
-- Gemini availability is the main cloud-intelligence blocker; failures must remain retryable and must not create fabricated transcript/coaching.
-- No paid services, production service, or externally reachable backend were activated. No actual customer audio was processed.
+The review also identified sparse orb particles, older MMG FIELD header branding, heavy typography, Settings content scrolling beneath the navigation bar, clipped status and disclaimer text, synthetic recordings labeled as sales recordings, and inconsistent primary button text color.
 
-## APK identity and archive
+### Remaining functional acceptance
 
-- APK asset: `ari-v0.3.2-preview.1.apk` (95,608,308 bytes).
-- Package: `com.mmg.field.dev`. Version: `0.3.2`. Android version code: `10`.
-- Embedded Android bundle: 3,044,908 bytes. The build handoff records inspection for the new Intel empty-state text.
-- SHA-256: `342715871737b86a34f2eeea445e39854db61e43029f614c7807c61a78406d7e`. The R510 archive checksum passed, and the release copy matched.
-- Android APK Signature Scheme v2 verified. The debug-signing certificate SHA-256 is `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`. It matches v0.3.1 Preview 2, whose APK also matched its published GitHub digest.
-- Download the APK and its `.sha256` companion into the same directory and run `shasum -a 256 -c ari-v0.3.2-preview.1.apk.sha256`.
+1. Today → History and back; safe-area header and search placement.
+2. Each History pill selection at least 20 times; only selected section is visible and each section restores its scroll position.
+3. Playback of a saved recording, then switch History sections and leave History; no crash, stale player access or overlapping playback.
+4. Transcript/coaching details, sync status, retry and deletion with existing data.
+5. Search result behavior and empty Conversations state; no synthetic conversation appears.
+6. Navigate across Today, Intel, Coaching and Settings repeatedly, then background/reopen with no backend connection.
 
-## Exact worktree file inventory
+## Cloud, security and infrastructure limits
 
-Modified tracked files:
+This UI checkpoint performed no live provider tests. Historical reports document isolated R2 and ElevenLabs River checks and LiveKit token/configuration work; they do not verify the current complete workflow. Gemini generation remains unresolved in historical provider runs (model availability/generation failures including 404/503/timeout conditions). No real transcript or coaching is synthesized by this UI change. End-to-end recording → upload → real Gemini transcript/coaching → River speech → secure playback remains unverified.
 
-```text
-ACCEPTANCE.md
-ARCHITECTURE.md
-DEVELOPMENT-HANDOFF-LATEST.md
-GOAL.md
-PROGRESS.md
-ROADMAP.md
-app.json
-app/_layout.tsx
-app/index.tsx
-backend/processing/jobs.mjs
-package-lock.json
-package.json
-src/components/NativeRecordingControl.tsx
-src/components/VoicePreferencesPanel.tsx
-src/persistence/database.ts
-src/services/ariApi.ts
-src/services/uploadQueue.ts
-```
+Previously documented security work includes server fail-closed processing controls, authorized synthetic testing, token revocation/rate limits and account-scoped upload tests. Remaining limits include the incomplete deletion-versus-worker coordination in the API path, lack of activated dedicated Ari service, no approved live-customer processing, and temporary plaintext exposure during native capture / encryption cleanup risk. No credentials are included in this handoff. No deployment, paid service activation or provider processing was performed for Preview 2.
 
-Untracked source/document files:
+## Repository checkpoint and file inventory
 
-```text
-BACKEND-OPERATIONS.md
-DEVELOPMENT-HANDOFF.md
-src/audio/AudioPlaybackProvider.tsx
-src/audio/playbackLifecycle.ts
-src/audio/sessionController.ts
-src/navigation/tabs.ts
-tests/audio-playback-lifecycle.test.ts
-tests/audio-session-controller.test.ts
-tests/navigation.test.ts
-```
+At inspection, branch `main` was at `7ec1121d75cd2670841ef1cbcc01b54eb89c3597`; the worktree was dirty. The active development workspace was inspected without changing it. The APK was built from a workspace snapshot that included these changes; because the worktree was not committed, the APK cannot be tied to the HEAD SHA.
 
-New v0.3.2 archive assets (APK is an external release artifact and must not be staged in the ordinary source commit):
+### Modified tracked files
 
-```text
-artifacts/releases/ari-v0.3.2-preview.1.apk
-artifacts/releases/ari-v0.3.2-preview.1.apk.sha256
-artifacts/releases/ari-v0.3.2-preview.1-DEVELOPMENT-HANDOFF.md
-```
+`ACCEPTANCE.md`, `ARCHITECTURE.md`, `DEVELOPMENT-HANDOFF-LATEST.md`, `GOAL.md`, `NATIVE-DESIGN-STANDARD.md`, `PROGRESS.md`, `ROADMAP.md`, `app.json`, `app/_layout.tsx`, `app/index.tsx`, `backend/processing/jobs.mjs`, `package-lock.json`, `package.json`, `src/components/NativeRecordingControl.tsx`, `src/components/VoicePreferencesPanel.tsx`, `src/persistence/database.ts`, `src/services/ariApi.ts`, `src/services/uploadQueue.ts`, `src/theme/colors.ts`.
 
-Other files under `artifacts/releases/` are prior archives and are not to be staged or overwritten by this checkpoint.
+### New source and documentation files
 
-## Reviewed source checkpoint
+`BACKEND-OPERATIONS.md`, `DEVELOPMENT-HANDOFF.md`, `src/audio/AudioPlaybackProvider.tsx`, `src/audio/playbackLifecycle.ts`, `src/audio/sessionController.ts`, `src/navigation/tabs.ts`, `tests/audio-playback-lifecycle.test.ts`, `tests/audio-session-controller.test.ts`, `tests/navigation.test.ts`.
 
-The allowlist below captures the reviewed development changes and this sanitized handoff. The operator guide uses a generic home-directory path. The older untracked development report is a v0.3.1 document and was left in the R510 workspace. APKs, checksums, archived handoffs, credentials, signing materials and generated build outputs are outside the source commit. The versioned handoff and checksum accompany the APK as release assets.
+### New Preview 2 release files
 
-```sh
-git add -- \
-  ACCEPTANCE.md \
-  ARCHITECTURE.md \
-  BACKEND-OPERATIONS.md \
-  DEVELOPMENT-HANDOFF-LATEST.md \
-  GOAL.md \
-  PROGRESS.md \
-  ROADMAP.md \
-  app.json \
-  app/_layout.tsx \
-  app/index.tsx \
-  backend/processing/jobs.mjs \
-  package-lock.json \
-  package.json \
-  src/audio/AudioPlaybackProvider.tsx \
-  src/audio/playbackLifecycle.ts \
-  src/audio/sessionController.ts \
-  src/components/NativeRecordingControl.tsx \
-  src/components/VoicePreferencesPanel.tsx \
-  src/navigation/tabs.ts \
-  src/persistence/database.ts \
-  src/services/ariApi.ts \
-  src/services/uploadQueue.ts \
-  tests/audio-playback-lifecycle.test.ts \
-  tests/audio-session-controller.test.ts \
-  tests/navigation.test.ts
-git diff --cached --check
-git diff --cached --stat
-```
+`artifacts/releases/ari-v0.3.2-preview.2.apk`, `artifacts/releases/ari-v0.3.2-preview.2.apk.sha256`, `artifacts/releases/ari-v0.3.2-preview.2-DEVELOPMENT-HANDOFF.md`.
 
-## Physical-device acceptance gate
+Other legacy release artifacts already present in the untracked `artifacts/` tree must not be staged accidentally. The source snapshot changes above also include earlier v0.3.1 hardening work; this refinement did not add dependencies or database migrations. The release review uses pattern-based scanning, with scope and limitations recorded below.
 
-Install the archived APK over Ari using `adb install -r` only after verifying the checksum on the ADB host. Preserve installed data and verify:
+## Publication and provenance
 
-- Today → Intel → Coaching → Settings → Today at least 20 times.
-- Navigate away while original recording playback is active and while a voice preview is active.
-- Rapid tab switching; background and reopen; offline use; existing saved recordings and account data.
-- History’s recording playback, transcript/coaching display, upload/processing status, retry and delete; Activity account isolation and existing events.
-- No fatal exception, released native player call, overlapping player, stale async playback, or local data loss.
-- Screen-off/background recording, notification visibility and deliberate end behavior; system interruption/audio-route recovery.
-- Capture a logcat stack if `Unsupported type for radius property: Null` recurs.
+The current source changes were reconciled in a separate clone on top of `db17ef3`. The tag marks that reviewed source checkpoint. The archived APK was built from a dirty workspace, and exact correspondence to the tagged source remains unverified. All prior releases are preserved.
 
-Initial navigation provides a device smoke check. Full physical acceptance remains pending.
+## Release security review
+
+Gitleaks 8.30.1 reported no findings in the reconciled source snapshot, the reachable Git history, or the scannable files extracted from the APK. Android SDK tools independently confirmed the package metadata, valid signing and certificate continuity. A targeted scan of printable strings in the embedded bundle found none of the checked provider credential patterns, private-key markers or backend environment filename. These pattern checks cover detectable strings and do not establish that every binary resource or possible secret format was inspected. The report includes no customer records or sensitive deployment details.
