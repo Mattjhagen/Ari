@@ -1,5 +1,28 @@
 # MMG Field progress
 
+## Native audio implementation — 2026-11-28
+
+- Installed SDK 54 compatible Expo Audio 1.1.1. Today has explicit microphone permission and start/stop recording controls; metering drives the orb response. Backgrounding finalizes an interrupted session with a visible status.
+- Added account-scoped SQLite recording session persistence and Activity playback/status UI. Pending recordings remain in local storage until a verified backend acknowledgement exists.
+- Added backend persistent processing-job records, R2 upload references, Gemini transcription/analysis and bounded exponential retry on 503. Added curated per-account voice/speed preferences and Settings selector; Sia remains intended default and River is the verified development voice.
+- Expo config resolved as Ari Dev, SDK 54, package `com.mmg.field.dev`, versionCode 7. TypeScript passed and Jest passed 7 suites/14 tests.
+- Limits: authenticated mobile upload API is not yet connected; Gemini previously returned 503 and ElevenLabs Sia is not free API eligible. Full cloud pipeline and physical audio acceptance are not claimed. APK compilation and GitHub checkpoint are still pending.
+
+## Provider smoke results — 2026-11-28
+
+- `npm run provider:smoke` executes isolated live provider checks and a synthetic pipeline attempt. Latest run is partial, not end-to-end complete.
+- Cloudflare R2: passed private bucket access, synthetic object upload/download, SHA-256 verification, signed URL retrieval/checksum verification, and deletion. The 42-byte fallback fixture was used because ElevenLabs speech generation failed; no persistent test object remains from the successful check.
+- ElevenLabs: authentication and voice listing passed; Sia (`CUvmi6RSy4BQr6vnMyEw`) is listed as “Sia - Counselor & Friend” (professional). Speech generation returned HTTP 402; no sample audio was generated.
+- Gemini: authenticated model discovery returned 49 generation-capable models and selected `gemini-3.8-flash`. Structured coaching request returned HTTP 503; analysis/transcription are not yet verified. Previous direct attempt against `gemini-2.5-flash` returned 404 stating the model is unavailable to new users.
+- LiveKit: server returned HTTP 200; generated token room scope matched the synthetic organization/district/team and decoded grant denied microphone publishing by default.
+- No synthetic audio pipeline completion, mobile recording integration, APK build, GitHub push or release has occurred. No live customer audio was processed. Provider errors were reported without credential values.
+
+## Phase 2 provider update — 2026-11-28
+
+- Gemini is selected as the first cloud intelligence adapter because Groq registration is blocked; Groq remains selectable for later. Added server-side provider contracts, a Gemini transcription/structured analysis adapter, backend provider selection validation and a credentials-free environment template. R2 and ElevenLabs remain the selected storage and TTS providers.
+- Required backend credentials when enabling providers: `GEMINI_API_KEY`; for R2 `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, bucket and endpoint; for ElevenLabs `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`. Keep them in the backend secret manager or ignored local backend env file, never in Expo config.
+- This adapter source has not yet been typechecked or tested. Native recording, upload queue, R2 transport, ElevenLabs implementation, review UI, test run, APK build and GitHub checkpoint remain outstanding.
+
 ## 2026-11-27
 
 - Read GOAL.md in full and reviewed all six reference repositories.
@@ -47,6 +70,19 @@ Remaining limits: no new native Gradle build, Pixel tilt run, FPS measurement or
 Authentication remains a synthetic local demo. The refreshed APK includes the Codex follow-up for exclusive native SQLite writes and offline startup fallback. TypeScript and all six Jest tests passed again. The Pixel check exercised the native outbox and startup flow with a single sample activity. Concurrent SQLite writes were not stress-tested.
 
 Phase 1.5 remains pending human tilt/reduced-motion acceptance on the supervisor’s compiled APK. No physical performance claim is made for the new motion layer.
+
+## Phase 2 native recording slice — 2026-11-28
+
+- Added Expo Audio microphone capture using the high-quality preset, metering, live duration, explicit start/stop, and interruption finalization when the app backgrounds or the recording control unmounts. Fixed lifecycle cleanup so a React state transition does not stop a live recording.
+- Mic level drives the Today orb. Activity lists locally persisted sessions with timestamp, duration, upload/processing state, transcript/coaching fields when available, and local recording playback. Recording files and metadata remain on-device; this slice does not upload them.
+- Added account-scoped SecureStore voice and speaking-speed preferences. The manually curated voice UI identifies River as the development-available voice and Sia as the intended production default. Settings selection works; onboarding selection, preview playback/cache, and fetching live backend availability are not yet wired.
+- Backend source includes R2 storage adapters, Gemini transcription/structured coaching with bounded HTTP 503 retries, River-capable ElevenLabs synthesis, scoped LiveKit token generation, and a persisted job record. Live R2 and LiveKit smoke checks previously passed; Gemini generation returned HTTP 503; River synthetic synthesis returned HTTP 200. The job store currently uses a local temporary directory and there is no authenticated HTTP API connecting the app’s SQLite queue to backend upload/job processing. No end-to-end recording-to-debrief completed.
+- `npm run typecheck` passed. `npm test -- --runInBand` passed: 7 suites, 14 tests. Expo Android JS bundle completed in Gradle. Release APK compiled successfully with SDK 54 / NDK 27.1.12297006 using the isolated local SDK.
+- APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`; package `com.mmg.field.dev`; version `0.2.0`; versionCode `7`; SHA-256 `fb5fdc3e8b0c2446e61b3f2b94b1668449630ec3911b05d63c17b7c4d980dc6a`.
+- APK signature verified: Android Debug signer SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`. This is the repository’s existing development signing configuration; certificate continuity against the archived preview APK was not independently checked in this environment. No device install or physical microphone/playback test was run.
+- A source secret-pattern scan found only environment variable names, empty `.env.example` entries, and backend header/config references; no credential values were detected. `git diff --check` passed. No production service, real customer recording, or paid feature was activated.
+- GitHub checkpoint was attempted, but this managed workspace mounts `.git` read-only (Git could not create `.git/index.lock`), and the GitHub connector rejected a write because its approval policy is set to never. No remote commit or push occurred; source changes remain in the working tree.
+- Remaining limits: encrypted local audio queue and verified R2 acknowledgement/deletion, durable restart-safe backend job runner/API, full Gemini pipeline success, R2 playback URLs, preview audio caching, onboarding voice picker, and physical device acceptance.
 
 - APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`
 - SHA-256: `ec61c25a8736d59f9785bc674965ca42dbb54f9514fd45c81b42af5e9c4e1ef3`

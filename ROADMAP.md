@@ -28,6 +28,15 @@ Native audio, consent lifecycle, encrypted recording metadata, provider-independ
 
 Authorized location evidence, PostGIS territory evaluation, mock connectors, CRM/calendar adapters, realtime reconciliation, OTA channels and OS extensions.
 
+## Phase 2 — audio intelligence
+
+- [x] Native Expo Audio microphone capture, amplitude-driven orb, stop/finalize and interruption state
+- [x] Account-scoped SQLite session persistence and local Activity playback/status
+- [x] Backend R2/Gemini/River job pipeline with persistent state and bounded 503 retry
+- [x] Secure per-account voice/speed preference model and Settings voice selector
+- [ ] Authenticated upload/processing API and retry worker integration with the mobile outbox
+- [ ] Physical microphone/playback acceptance and completed synthetic cloud pipeline
+
 ## Chief-of-staff experience
 
 After Phase 1.5 device acceptance, prototype Talk, Actions, Brief, Intel and Coach with isolated fixtures and mock read-only connectors. Build shared context, source-linked actions and briefings first, followed by attributed Intel and evidence-backed Coach. Validate the new dock before replacing the four existing tabs. Live enterprise access, external writes and paid services each require approval. See [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md).

@@ -43,3 +43,27 @@ Android version code 2 is built and its development signature and native splash 
 
 - [ ] Confirm that the orb is the focal point near the center of Today’s initial viewport, with metrics and actions reachable below it.
 - [ ] Future authorized voice acceptance: while the person speaks, verify purple and gold response. While Field speaks, verify gold-only response. Verify the response tracks audio and settles when the turn ends.
+
+## Phase 2 native audio acceptance
+
+- [ ] Grant microphone permission and record a synthetic spoken clip; confirm active indication, duration, stop/finalization and no automatic capture.
+- [ ] Speak, pause and stop; verify orb metering response follows actual microphone input and settles afterward.
+- [ ] Background the app during capture; verify interruption state, preserved local file and durable SQLite session record.
+- [ ] Force-stop/relaunch and replay the recording from Activity.
+- [ ] With authenticated backend access, verify R2 checksum before local queue acknowledgement, then Gemini transcript/coaching and River debrief playback.
+- [ ] Verify provider failure leaves a retryable persisted job without fabricated transcript or coaching.
+- [ ] Verify per-account voice and speed persist. Sia remains intended default; River is development available only.
+
+Cloud upload authentication and physical microphone/playback acceptance remain outstanding for this source pass.
+
+### Phase 2 source/build status — 2026-11-28
+
+- [x] TypeScript check and Jest: 7 suites / 14 tests pass.
+- [x] Android release APK compiles, contains the JS bundle, and verifies under the existing development debug signer. Package `com.mmg.field.dev`, version `0.2.0`, versionCode 7. SHA-256: `fb5fdc3e8b0c2446e61b3f2b94b1668449630ec3911b05d63c17b7c4d980dc6a`.
+- [x] Expo Audio recording control, amplitude metering, elapsed display, stop/finalize, background interruption handling, SQLite session metadata, Activity local playback UI, and persisted account-scoped voice/speed controls are present in source.
+- [ ] Physical device acceptance of permission prompt, microphone capture, amplitude response, interruption recovery, and playback.
+- [ ] App-to-backend authenticated transport, durable encrypted upload queue, checksum-verified R2 acknowledgement, and local deletion after verified upload.
+- [ ] Restart-safe server job queue and client status polling; current job persistence is a local temporary JSON store and no mobile API is connected.
+- [ ] Successful Gemini transcription/coaching and complete River debrief stored/played from R2. Latest live Gemini generation returned HTTP 503; no transcript or coaching was fabricated.
+- [ ] Voice preview playback/cache and onboarding voice picker. Current Settings voice/speed preference is local and persistent; River is the available development voice, Sia remains intended default.
+- [ ] Compare APK signer against archived preview certificate before asserting continuity; build uses the repository’s Android Debug signing config.

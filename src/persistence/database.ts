@@ -30,8 +30,24 @@ export async function migrateDatabase() {
       id TEXT PRIMARY KEY NOT NULL, account_id TEXT NOT NULL, event_type TEXT NOT NULL, payload_json TEXT NOT NULL,
       created_at TEXT NOT NULL, sync_state TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS recording_sessions (
+      id TEXT PRIMARY KEY NOT NULL, account_id TEXT NOT NULL, created_at TEXT NOT NULL, ended_at TEXT,
+      duration_ms INTEGER NOT NULL DEFAULT 0, local_uri TEXT, upload_state TEXT NOT NULL, processing_state TEXT NOT NULL,
+      transcript TEXT, coaching_json TEXT, debrief_uri TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT
+    );
     INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('version', '${LATEST_SCHEMA}');
   `);
+}
+
+export type RecordingSession = { id: string; accountId: string; createdAt: string; endedAt?: string; durationMs: number; localUri: string; uploadState: string; processingState: string; transcript?: string; coaching?: Record<string, unknown>; debriefUri?: string; attempts: number; lastError?: string };
+export async function saveRecordingSession(session: RecordingSession) {
+  const db = await openDatabase();
+  await serializeWrite(() => db.runAsync(`INSERT OR REPLACE INTO recording_sessions (id, account_id, created_at, ended_at, duration_ms, local_uri, upload_state, processing_state, transcript, coaching_json, debrief_uri, attempts, last_error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, session.id, session.accountId, session.createdAt, session.endedAt ?? null, session.durationMs, session.localUri, session.uploadState, session.processingState, session.transcript ?? null, session.coaching ? JSON.stringify(session.coaching) : null, session.debriefUri ?? null, session.attempts, session.lastError ?? null).then(() => undefined));
+}
+export async function listRecordingSessions(accountId: string): Promise<RecordingSession[]> {
+  const db = await openDatabase();
+  const rows = await db.getAllAsync<{id:string;account_id:string;created_at:string;ended_at:string|null;duration_ms:number;local_uri:string;upload_state:string;processing_state:string;transcript:string|null;coaching_json:string|null;debrief_uri:string|null;attempts:number;last_error:string|null}>('SELECT * FROM recording_sessions WHERE account_id = ? ORDER BY created_at DESC', accountId);
+  return rows.map(row => ({ id:row.id, accountId:row.account_id, createdAt:row.created_at, endedAt:row.ended_at ?? undefined, durationMs:row.duration_ms, localUri:row.local_uri, uploadState:row.upload_state, processingState:row.processing_state, transcript:row.transcript ?? undefined, coaching:row.coaching_json ? JSON.parse(row.coaching_json) : undefined, debriefUri:row.debrief_uri ?? undefined, attempts:row.attempts, lastError:row.last_error ?? undefined }));
 }
 
 export async function saveProfile(profile: { accountId: string; displayName: string; role: string }) {

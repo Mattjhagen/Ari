@@ -47,3 +47,9 @@ Appearance storage is validated on read, serialized through a write queue, and r
 ## Shared intelligence engine
 
 Talk, Actions, Brief, Intel and Coach will consume authorized context from one engine. The modular workflows, connector grants, approval boundaries and prospective data schemas are specified in [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md).
+
+## Phase 2 audio implementation status
+
+Today now uses Expo Audio capture with explicit permission, live metering, a visible start/stop control, interruption capture and local native playback. Finalized files are indexed by account in SQLite; Activity shows duration and the real queued/interrupted state. The backend processing function persists job state, uploads R2 objects and performs Gemini transcription/analysis with bounded exponential retry on HTTP 503.
+
+The mobile queue is local and durable, but the authenticated upload API/handshake is not connected yet. Therefore local audio is retained and sessions remain queued; the app must not mark cloud acknowledgement or discard pending files. Local demo identity does not authorize backend processing.

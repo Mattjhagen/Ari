@@ -50,6 +50,10 @@ Every tenant record has an ID, tenant and representative scope, audit timestamps
 
 Finish Phase 1.5 and verify it on the Pixel. Build isolated fixtures and mock read-only connectors, then shared signal normalization, source-linked action candidates and Brief previews. Add referenced Intel and evidence-backed coaching workflows before enabling live voice or enterprise grants. Real employee accounts, downstream writes, recording, external customer processing and paid inference require their respective approvals.
 
+## Phase 2 provider selection
+
+Gemini is the initial configurable cloud intelligence provider for transcription, evidence analysis, structured extraction and sales coaching. Groq remains an optional future transcription/analysis adapter. Cloudflare R2 is the selected private audio object store and ElevenLabs is the selected speech synthesis provider. Select adapters with backend-only environment variables; provider API keys must never enter Expo public configuration or the mobile bundle. `backend/.env.example` documents empty configuration names only. The provider interfaces and Gemini adapter live in `backend/intelligence/providers.ts`; live calls remain off until backend authorization, consent, privacy review and credentials are configured.
+
 ## Interactive experience contract
 
 ### Reference observations
