@@ -1,0 +1,56 @@
+import { AudioPlaybackLifecycle, type AudioPlayerPort } from '../src/audio/playbackLifecycle';
+
+function mockPlayer() {
+  let released = false;
+  const calls: string[] = [];
+  const assertAlive = () => { if (released) throw Object.assign(new Error('Cannot use released native shared object'), { code: 'ERR_USING_RELEASED_SHARED_OBJECT' }); };
+  const player: AudioPlayerPort = {
+    pause: () => { assertAlive(); calls.push('pause'); },
+    replace: () => { assertAlive(); calls.push('replace'); },
+    play: () => { assertAlive(); calls.push('play'); },
+  };
+  return { player, calls, release: () => { released = true; } };
+}
+
+describe('single-owner audio player lifecycle', () => {
+  it('never calls Expo Audio methods after owner teardown', async () => {
+    const fake = mockPlayer();
+    const owner = new AudioPlaybackLifecycle(fake.player);
+    expect(await owner.playAfter('preview', async () => 'synthetic-preview.mp3')).toBe(true);
+    owner.dispose();
+    fake.release();
+    expect(owner.pause()).toBe(false);
+    expect(await owner.playAfter('preview', async () => 'late-result.mp3')).toBe(false);
+    expect(fake.calls).toEqual(['replace', 'play']);
+  });
+
+  it('cancels pending async resolution when the owner is disposed', async () => {
+    const fake = mockPlayer();
+    const owner = new AudioPlaybackLifecycle(fake.player);
+    let finish!: (uri: string) => void;
+    const pending = owner.playAfter('preview', () => new Promise<string>(resolve => { finish = resolve; }));
+    owner.dispose();
+    finish('late-preview.mp3');
+    expect(await pending).toBe(false);
+    expect(fake.calls).toEqual([]);
+  });
+
+  it('serializes previews through one player and makes pause idempotent', async () => {
+    const fake = mockPlayer();
+    const owner = new AudioPlaybackLifecycle(fake.player);
+    await owner.playAfter('first', async () => 'first.mp3');
+    await owner.playAfter('second', async () => 'second.mp3');
+    expect(owner.pause('second')).toBe(true);
+    expect(owner.pause()).toBe(false);
+    expect(fake.calls).toEqual(['replace', 'play', 'pause', 'replace', 'play', 'pause']);
+  });
+
+  it('does not let an unmounting row pause another row playback', async () => {
+    const fake = mockPlayer();
+    const owner = new AudioPlaybackLifecycle(fake.player);
+    await owner.playAfter('recording-b', async () => 'second-recording.m4a');
+    expect(owner.pause('recording-a')).toBe(false);
+    expect(owner.getOwner()).toBe('recording-b');
+    expect(fake.calls).toEqual(['replace', 'play']);
+  });
+});

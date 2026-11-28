@@ -2,7 +2,7 @@
   "expo": {
     "name": "Ari",
     "slug": "mmg-field-dev",
-    "version": "0.3.1",
+    "version": "0.3.2",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
     "scheme": "mmgfielddev",
@@ -12,6 +12,7 @@
       "expo-router",
       "expo-secure-store",
       "expo-sqlite",
+      ["expo-audio", { "enableBackgroundRecording": true, "microphonePermission": "Ari records only after you deliberately start a synthetic role-play session. Background recording stays visible in the ongoing notification." }],
       ["expo-splash-screen", {
         "image": "./assets/branding/ari/splash.png",
         "imageWidth": 160,
@@ -21,7 +22,7 @@
     ],
     "android": {
       "package": "com.mmg.field.dev",
-      "versionCode": 9,
+      "versionCode": 10,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_COARSE_LOCATION",

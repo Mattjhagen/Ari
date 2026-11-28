@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
@@ -18,14 +18,15 @@ import { AgentSetup } from '@/onboarding/AgentSetup';
 import { loadAgentName, saveAgentName } from '@/onboarding/agentProfile';
 import { NativeRecordingControl } from '@/components/NativeRecordingControl';
 import { listRecordingSessions, type RecordingSession } from '@/persistence/database';
-import { useAudioPlayer } from 'expo-audio';
 import { VoicePreferencesPanel } from '@/components/VoicePreferencesPanel';
 import { BackendConnectionPanel } from '@/components/BackendConnectionPanel';
 import { drainRecordingQueue, recoverInterruptedRecordings, refreshRecordingStatuses, removeRecording, retryProcessing } from '@/services/uploadQueue';
 import { getAudioUrl } from '@/services/ariApi';
 import { decryptRecordingToCache, deleteQueuedAudio } from '@/services/secureAudioQueue';
+import { useAudioPlayback, useAudioPlaybackOwner } from '@/audio/AudioPlaybackProvider';
+import { getVisibleSurface, PRIMARY_TABS, PRIMARY_TAB_ICONS, type PrimaryTab } from '@/navigation/tabs';
 
-type Tab = 'Today' | 'Activity' | 'Coaching' | 'Settings';
+type Tab = PrimaryTab;
 const logo = require('../assets/icon.png');
 
 function BootstrapScreen({ state, error, onRetry }: { state: string; error?: string | null; onRetry: () => void }) {
@@ -44,6 +45,7 @@ function SignedOut({ onSignIn }: { onSignIn: () => void }) {
 }
 
 export default function Home() {
+  const playback = useAudioPlayback();
   const { state, profile, error, retry, signInDemo, signOut } = useBootstrap();
   const [tab, setTab] = useState<Tab>('Today');
   const [activityRevision, setActivityRevision] = useState(0);
@@ -63,13 +65,13 @@ export default function Home() {
   const { preferences, update, error: appearanceError } = useAppearance();
   const isReady = state === 'authenticated' || state === 'offline_limited';
   const offline = state === 'offline_limited';
-  const heading = useMemo(() => ({ Today: 'Your field rhythm', Activity: 'Activity stream', Coaching: 'Coach’s corner', Settings: 'Workspace settings' }[tab]), [tab]);
+  const heading = useMemo(() => ({ Today: 'Your field rhythm', Intel: 'Ari Intel', Coaching: 'Coach’s corner', Settings: 'Workspace settings' }[tab]), [tab]);
 
   useEffect(() => {
-    if (tab !== 'Activity' || !profile) return;
+    if (!historyOpen || !profile) return;
     void listActivity(profile.accountId).then(setActivities);
     void listRecordingSessions(profile.accountId).then(setRecordings);
-  }, [tab, profile, activityRevision]);
+  }, [historyOpen, profile, activityRevision]);
 
   const accountId = isReady ? profile?.accountId : undefined;
   useEffect(() => {
@@ -133,22 +135,23 @@ export default function Home() {
     setActivityRevision((revision) => revision + 1);
   }
   function selectTab(next: Tab) {
+    playback.pause();
     if (preferences.haptics) void Haptics.selectionAsync();
     setTab(next);
   }
 
   const isToday = tab === 'Today';
+  const visibleSurface = getVisibleSurface(tab, historyOpen);
   const sessionState = preview ? 'listening' : 'idle';
   const orbSize = Math.min(244, Math.round(width * 0.61));
   return <MotionProvider enabled={isToday && !historyOpen}><View style={styles.screen}>
     {isToday && !historyOpen && <GoldParticleBackground sessionState={sessionState} />}
-    {isToday ? (
-      <View style={[styles.today, { paddingTop: insets.top, paddingBottom: insets.bottom + (preview ? 0 : 64) }]}>
+    <View style={[styles.today, !isToday && styles.todayHidden, { paddingTop: insets.top, paddingBottom: insets.bottom + (preview ? 0 : 64) }]}>
         <View style={[styles.orbTools, { top: insets.top + 8 }]}>
           {preview && <Pressable accessibilityRole="button" accessibilityLabel="End animation preview" onPress={() => setPreview(false)} style={styles.iconButton}>
             <Ionicons name="arrow-back" size={24} color={colors.cream} />
           </Pressable>}
-          <Pressable accessibilityRole="button" accessibilityLabel="Conversation history" onPress={() => setHistoryOpen(true)} style={styles.iconButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel="History" onPress={() => { playback.pause(); setHistoryOpen(true); }} style={styles.iconButton}>
             <Ionicons name="time-outline" size={25} color={colors.goldBright} />
           </Pressable>
         </View>
@@ -158,14 +161,13 @@ export default function Home() {
           </Pressable>
           <Text style={styles.agentName} numberOfLines={1} adjustsFontSizeToFit>{agentName}</Text>
           <>{preview ? <Text style={styles.orbStatus}>Listening preview · microphone off</Text> : <OrbPrompt paused={historyOpen} />}</>
-          {!preview && profile && <NativeRecordingControl accountId={profile.accountId} onLevel={setAudioLevel} onSaved={() => { setActivityRevision(n => n + 1); void listRecordingSessions(profile.accountId).then(setRecordings); }} />}
+          {profile && <NativeRecordingControl key={`recording-${profile.accountId}`} visible={isToday && !preview} accountId={profile.accountId} onLevel={setAudioLevel} onSaved={() => { setActivityRevision(n => n + 1); void listRecordingSessions(profile.accountId).then(setRecordings); }} />}
         </View>
         {!preview && preferences.todayCards.length > 0 && <TodayCards enabled={preferences.todayCards} dismissed={preferences.dismissedTodayCards} onDismiss={(kind) => { void update({ dismissedTodayCards: [...preferences.dismissedTodayCards, kind] }); }} />}
-      </View>
-    ) : <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 138 + insets.bottom }]} showsVerticalScrollIndicator={false}>
+    </View>
+    {!isToday && <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 138 + insets.bottom }]} showsVerticalScrollIndicator={false}>
       <View style={styles.topRow}><View style={styles.headerIdentity}><Image source={logo} style={styles.headerLogo} /><View style={styles.headerCopy}><Text style={styles.eyebrow}>MMG FIELD</Text><Text adjustsFontSizeToFit minimumFontScale={0.78} numberOfLines={1} style={styles.heading}>{heading}</Text></View></View><View style={styles.statusPill}><View style={styles.statusDot} /><Text allowFontScaling={false} numberOfLines={1} style={styles.statusText}>{offline ? 'Offline ready' : 'Local ready'}</Text></View></View>
-      {tab === 'Activity' && <><Panel title="Recorded sessions"><Text style={styles.cardBody}>Secure upload and processing status refresh automatically while connected. Pending recordings stay in the local queue until R2 confirms their checksum.</Text>{recordings.length === 0 ? <Timeline title="No recordings yet" detail="Start a recording from Today to create a session." /> : recordings.map(session => <RecordingReview key={session.id} session={session} onChange={() => { if (profile) void listRecordingSessions(profile.accountId).then(setRecordings); }} />)}</Panel><Panel title="Recent activity"><View style={styles.timeline}>{activities.length === 0 ? <Timeline title="No local events yet" detail="Sample activity stays on this device." /> : activities.map((activity) => <Timeline key={activity.id} title={activity.type === 'activity.created' ? 'Activity captured' : humanizeDisposition(activity.type)} detail={`${humanizeDisposition(String(activity.payload.disposition ?? 'event'))} · ${humanizeSyncState(activity.syncState)} · ${formatActivityDate(activity.createdAt)}`} />)}</View></Panel></>}
-      {tab === 'Activity' && <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => void saveSample()}><Text style={styles.secondaryButtonText}>Save sample activity</Text></Pressable>}
+      {tab === 'Intel' && <Panel title="Your intelligence feed"><Text style={styles.cardBody}>Ari Intel is not connected to verified news sources yet. Your feed will appear here when attributable articles and authorized personalization are available.</Text><Text style={styles.subsection}>Coming into view</Text><Text style={styles.cardBody}>Industry · Technology · Sales and leadership · Local market · Personal interests</Text><Text style={styles.caption}>Ari will show real articles with publisher, source link and publication date. No sample stories are shown.</Text></Panel>}
       {tab === 'Coaching' && <><Panel title="Conversation coaching">{recordings.filter(session => session.coaching).length ? recordings.filter(session => session.coaching).map(session => <RecordingReview key={session.id} session={session} onChange={() => { if (profile) void listRecordingSessions(profile.accountId).then(setRecordings); }} />) : <><Text style={styles.cardBody}>No coaching has been generated yet. Results appear here only after successful provider processing.</Text><EmptySection title="Latest coaching insight" /><EmptySection title="Today’s strengths" /><EmptySection title="Improvement opportunities" /><EmptySection title="Objection-handling practice" /><EmptySection title="Periodic debriefing" /><EmptySection title="End-of-day review" /><EmptySection title="Coaching history" /></>}</Panel></>}
       {tab === 'Settings' && <><Panel title="Account"><Text style={styles.cardBody}>Agent name: {agentName}</Text><Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => { setRenameError(false); setRename(agentName); }}><Text style={styles.secondaryButtonText}>Rename agent</Text></Pressable><Text style={styles.cardBody}>Signed in as {profile?.displayName}. {offline ? 'Offline-limited' : 'Local'} mode.</Text><Pressable style={styles.secondaryButton} onPress={signOut}><Text style={styles.secondaryButtonText}>Sign out</Text></Pressable></Panel><Panel title="Appearance"><SettingRow label="Today background glitter" value={preferences.ambientParticles} onChange={(value) => { void update({ ambientParticles: value }); }} /><SettingRow label="Motion-reactive effects" value={preferences.motionReactive} onChange={(value) => { void update({ motionReactive: value }); }} /><SettingRow label="Reduced motion" value={preferences.reducedMotion} onChange={(value) => { void update({ reducedMotion: value }); }} /><SettingRow label="Haptic feedback" value={preferences.haptics} onChange={(value) => { void update({ haptics: value }); }} /><IntensityRow value={preferences.particleIntensity} onChange={(value) => { void update({ particleIntensity: value }); }} />{appearanceError && <Text style={styles.errorText}>{appearanceError}</Text>}</Panel><Panel title="Today cards">
         {todayCardKinds.map((kind) => <SettingRow key={kind} label={todayCardLabels[kind]} value={preferences.todayCards.includes(kind)} onChange={(enabled) => {
@@ -173,16 +175,20 @@ export default function Home() {
         }} />)}
         <Text style={styles.cardBody}>Preview content. QuickBooks is disconnected.</Text>
         {preferences.dismissedTodayCards.length > 0 && <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => { void update({ dismissedTodayCards: [] }); }}><Text style={styles.secondaryButtonText}>Restore dismissed cards</Text></Pressable>}
-      </Panel>{profile && <Panel title="Cloud connection"><BackendConnectionPanel accountId={profile.accountId} onConnected={() => setActivityRevision(revision => revision + 1)} /></Panel>}{profile && <Panel title="Personalization · Voice"><VoicePreferencesPanel key={`voice-${activityRevision}`} accountId={profile.accountId} /></Panel>}<Panel title="Privacy and application"><Text style={styles.cardBody}>Only recordings you start are uploaded. Files stay queued on-device until the authenticated backend verifies the R2 checksum. Delete a session here to remove its source audio, transcript, coaching and debrief.</Text><Text style={styles.cardBody}>Ari · version 0.3.0</Text></Panel></>}
+      </Panel>{profile && <Panel title="Cloud connection"><BackendConnectionPanel accountId={profile.accountId} onConnected={() => setActivityRevision(revision => revision + 1)} /></Panel>}{profile && <Panel title="Personalization · Voice"><VoicePreferencesPanel key={`voice-${activityRevision}`} accountId={profile.accountId} /></Panel>}<Panel title="Privacy and application"><Text style={styles.cardBody}>Only recordings you start are uploaded. Files stay queued on-device until the authenticated backend verifies the R2 checksum. Delete a session here to remove its source audio, transcript, coaching and debrief.</Text><Text style={styles.cardBody}>Ari · version 0.3.2</Text></Panel></>}
     </ScrollView>}
-    {!preview && <View style={[styles.dock, { bottom: Math.max(insets.bottom, 8) }]}>{(['Today', 'Activity', 'Coaching', 'Settings'] as Tab[]).map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityLabel={item} accessibilityState={{ selected: tab === item }} onPress={() => selectTab(item)} style={[styles.navItem, tab === item && styles.navItemActive]}><Ionicons name={({ Today: 'home-outline', Activity: 'pulse-outline', Coaching: 'bulb-outline', Settings: 'settings-outline' } as const)[item] as keyof typeof Ionicons.glyphMap} size={20} color={tab === item ? colors.goldBright : colors.muted} /><Text adjustsFontSizeToFit minimumFontScale={0.78} numberOfLines={1} style={[styles.navLabel, tab === item && styles.navLabelActive]}>{item}</Text></Pressable>)}</View>}
-    <Modal visible={historyOpen} animationType="slide" onRequestClose={() => setHistoryOpen(false)}>
+    {!preview && <View style={[styles.dock, { bottom: Math.max(insets.bottom, 8) }]}>{PRIMARY_TABS.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityLabel={item} accessibilityState={{ selected: tab === item }} onPress={() => selectTab(item)} style={[styles.navItem, tab === item && styles.navItemActive]}><Ionicons name={PRIMARY_TAB_ICONS[item] as keyof typeof Ionicons.glyphMap} size={20} color={tab === item ? colors.goldBright : colors.muted} /><Text adjustsFontSizeToFit minimumFontScale={0.78} numberOfLines={1} style={[styles.navLabel, tab === item && styles.navLabelActive]}>{item}</Text></Pressable>)}</View>}
+    <Modal visible={visibleSurface === 'History'} animationType="slide" onRequestClose={() => setHistoryOpen(false)}>
       <View style={[styles.history, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 20 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to the orb" onPress={() => setHistoryOpen(false)} style={styles.iconButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close history" onPress={() => setHistoryOpen(false)} style={styles.iconButton}>
           <Ionicons name="arrow-back" size={24} color={colors.cream} />
         </Pressable>
-        <Text accessibilityRole="header" style={styles.heading}>Conversation history</Text>
-        <Text style={styles.cardBody}>No transcripts yet. Saved conversations will appear here when transcript support is available.</Text>
+        <Text accessibilityRole="header" style={styles.heading}>History</Text>
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+          <Panel title="Conversations"><Text style={styles.cardBody}>Private conversations with Ari will appear here when conversation history is implemented. They remain separate from work recordings and personal memory.</Text><Text style={styles.caption}>No conversations are stored in this development build.</Text></Panel>
+          <Panel title="Recordings"><Text style={styles.cardBody}>Sales recordings and their transcript, coaching, playback, processing and synchronization status.</Text>{recordings.length === 0 ? <Timeline title="No recordings yet" detail="Start an authorized synthetic session from Today." /> : recordings.map(session => <RecordingReview key={session.id} session={session} onChange={() => { if (profile) void listRecordingSessions(profile.accountId).then(setRecordings); }} />)}</Panel>
+          <Panel title="Activity"><Text style={styles.cardBody}>Recent work activity and follow-ups saved to this device.</Text><View style={styles.timeline}>{activities.length === 0 ? <Timeline title="No local events yet" detail="Events will appear here when recorded." /> : activities.map((activity) => <Timeline key={activity.id} title={activity.type === 'activity.created' ? 'Activity captured' : humanizeDisposition(activity.type)} detail={`${humanizeDisposition(String(activity.payload.disposition ?? 'event'))} · ${humanizeSyncState(activity.syncState)} · ${formatActivityDate(activity.createdAt)}`} />)}</View><Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => void saveSample()}><Text style={styles.secondaryButtonText}>Save sample activity</Text></Pressable></Panel>
+        </ScrollView>
       </View>
     </Modal>
     <Modal visible={rename !== null} animationType="slide" onRequestClose={() => setRename(null)}>
@@ -209,21 +215,47 @@ function formatActivityDate(value: string) { const date = new Date(value); retur
 function Panel({ title, children }: { title: string; children: React.ReactNode }) { return <View style={styles.panel}><Text style={styles.sectionTitle}>{title}</Text>{children}</View>; }
 function Timeline({ title, detail }: { title: string; detail: string }) { return <View style={styles.timelineRow}><View style={styles.timelineDot} /><View style={styles.timelineCopy}><Text numberOfLines={1} style={styles.cardTitle}>{title}</Text><Text numberOfLines={2} style={styles.cardBody}>{detail}</Text></View></View>; }
 function RecordingReview({ session, onChange }: { session: RecordingSession; onChange: () => void }) {
-  const player = useAudioPlayer();
-  const [playing, setPlaying] = useState(false);
+  const playback = useAudioPlayback();
+  const playbackOwner = `recording:${session.accountId}:${session.id}`;
+  const playing = useAudioPlaybackOwner(playbackOwner);
   const [message, setMessage] = useState('');
-  const [temporaryAudio, setTemporaryAudio] = useState<string>();
-  useEffect(() => () => { player.pause(); if (temporaryAudio) void deleteQueuedAudio(temporaryAudio); }, [player, temporaryAudio]);
+  const mounted = useRef(true);
+  const temporaryAudio = useRef<string | undefined>(undefined);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      request.current?.abort();
+      playback.pause(playbackOwner);
+      if (temporaryAudio.current) void deleteQueuedAudio(temporaryAudio.current);
+    };
+  }, [playback, playbackOwner]);
   async function play(kind: 'original' | 'debrief') {
+    if (playing || playback.getOwner() === playbackOwner) { request.current?.abort(); playback.pause(playbackOwner); return; }
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     try {
-      if (playing) { player.pause(); setPlaying(false); return; }
-      let uri = kind === 'original' && session.localUri ? session.localUri : await getAudioUrl(session.accountId, session.jobId ?? session.id, kind);
+      let uri: string;
       if (kind === 'original' && session.localUri) {
         const decrypted = await decryptRecordingToCache(session.localUri, session.accountId, session.id);
-        uri = decrypted.uri; if (decrypted.temporary) setTemporaryAudio(decrypted.uri);
+        uri = decrypted.uri;
+        if (decrypted.temporary) {
+          if (!mounted.current || controller.signal.aborted) { await deleteQueuedAudio(decrypted.uri); return; }
+          temporaryAudio.current = decrypted.uri;
+        }
+      } else {
+        uri = await getAudioUrl(session.accountId, session.jobId ?? session.id, kind, controller.signal);
       }
-      player.replace({ uri }); player.play(); setPlaying(true); setMessage('');
-    } catch (cause) { setMessage(cause instanceof Error ? cause.message : 'Audio could not be played.'); }
+      if (!mounted.current || controller.signal.aborted) return;
+      const started = await playback.playAfter(playbackOwner, async () => uri);
+      if (started && mounted.current && !controller.signal.aborted) setMessage('');
+    } catch (cause) {
+      if (mounted.current && !controller.signal.aborted) setMessage(cause instanceof Error ? cause.message : 'Audio could not be played.');
+    } finally {
+      if (mounted.current && request.current === controller) request.current = null;
+    }
   }
   async function retry() {
     try {
@@ -265,7 +297,7 @@ function SettingRow({ label, value, onChange }: { label: string; value: boolean;
 function IntensityRow({ value, onChange }: { value: 'low' | 'medium' | 'high'; onChange: (value: 'low' | 'medium' | 'high') => void }) { const next = value === 'low' ? 'medium' : value === 'medium' ? 'high' : 'low'; return <Pressable accessibilityRole="button" accessibilityLabel={`Particle intensity ${value}. Change to ${next}`} onPress={() => onChange(next)} style={styles.settingRow}><Text style={styles.cardTitle}>Particle intensity</Text><Text style={styles.goldText}>{humanizeDisposition(value)}</Text></Pressable>; }
 
 const styles = StyleSheet.create({
-  today: { flex: 1 },
+  today: { flex: 1 }, todayHidden: { display: 'none' },
   orbTools: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'flex-end', zIndex: 2 },
   iconButton: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center' },
   agentName: { color: colors.cream, fontSize: 24, fontWeight: '600', letterSpacing: 0.5, marginTop: 10, maxWidth: '85%' },

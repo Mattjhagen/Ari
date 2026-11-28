@@ -20,12 +20,20 @@ This is the approved product direction. Only v0.3.1 security and cloud integrati
 
 Require actual provider responses in a complete synthetic pipeline, service security review, recovery/isolation checks, physical device validation and APK/source association. Model discovery and mocked tests do not meet this gate.
 
-## Phase 1.5 — native visual acceptance (parked at Pixel gate)
+## Phase 1.5 — native visual acceptance and audio lifecycle P0
 
-Keep Today, Activity, Coaching and Settings. Preserve Ari identity, centered particle sphere, Today-only ambient field and accessibility. Complete human tilt, narrow viewport, reduced motion, navigation and performance acceptance before expanded navigation.
+Primary navigation is Today, Intel, Coaching and Settings. The Today clock opens History; existing Activity records and recordings live there unchanged. Keep Ari identity, centered particle sphere, Today-only ambient field and accessibility. Complete the Expo Audio lifecycle remediation and physical navigation regression checks before feature expansion. Intel is a truthful, empty destination until real attributable sources are integrated. Source-level navigation tests do not replace Pixel acceptance.
+
+### Unified History hub (incremental, after crash acceptance)
+
+- Conversations: durable private voice/text history, resume with original context, generated titles, chronological grouping, search, pin, rename, archive, delete and start-new. Do not seed fabricated conversations.
+- Recordings: existing authorized work sessions with original audio, transcript, coaching debrief, processing state and synchronization/retry status.
+- Activity: recent work events, follow-ups, completed tasks, reminders and relevant history.
+- Keep private conversation history and employer-authorized recordings strictly separated in authorization, storage, display and retention. Long-term personal memory is a separate user-controlled system, interoperable only through explicit authorized context. Cross-device continuity requires authenticated identity and a secure sync backend; local persistence alone does not provide it.
 
 ## Phase 2 — v0.4.0 premium native experience
 
+- **Adaptive appearance:** Light, Dark and System (default), tracking Android/iOS changes without restart. Include an onboarding mode picker with interactive previews and immediate application; Settings offers all three modes, optional high-contrast outdoor mode and reduced motion. Persist locally, later sync authenticated preferences. Use centralized semantic tokens across all app surfaces and system bars. Dark retains OLED black/white/muted gold/amethyst; Light uses soft white/near-black/darker gold/deeper purple. Adapt particle contrast; meet WCAG AA, dynamic type and non-color-only state. Switching theme must not interrupt recording or playback. This is future scope; P0 crash remediation comes first.
 - OLED black, white, graphite, restrained gold and amethyst; elegant type, negative space, outlined rounded controls, native transitions, subtle haptics and original orb treatments. Keep standard buttons black/white with thin gold outline; use the animated black circular orb for significant interactions; avoid large solid yellow buttons.
 - Resumable animated onboarding: cinematic introduction; secure sign-in boundary; preferred name; optional Ari name; voice and preview; personal/professional interests and goals; permission education; privacy/recording consent; schedule; notification preferences; optional introductory conversation; transition into Today. Save progress and allow optional personalization to be skipped.
 - Give every OS permission its own explanation before prompting: why, feature benefit, use, optionality and later controls. Cover microphone, notifications, background audio, Bluetooth, location, calendar, memory consent and future work email only when an implemented feature needs it. Distinguish OS permissions, Ari consent, system capabilities and external account grants. Handle denial without repeated prompts.
@@ -43,7 +51,7 @@ Keep Today, Activity, Coaching and Settings. Preserve Ari identity, centered par
 
 ## Phase 4 — v0.6.0 Ari Intel
 
-- Personalized Dreambeans-inspired research with Flipboard-style editorial presentation: industry news, sales education, product knowledge, approved promotions, competitive developments, manager announcements, territory and personal interests.
+- The Intel navigation destination is present but stays empty until this phase's source and privacy gates pass. Build personalized Dreambeans-inspired research with Flipboard-style editorial presentation: industry news, sales education, product knowledge, approved promotions, competitive developments, manager announcements, territory and personal interests.
 - Authorized signals may include explicit interests, consented assistant context, professional goals, coaching objectives, generalized learning topics, role/territory, saved articles and feedback. Never send customer identity, raw private transcript or sensitive conversation details to news search; use minimal privacy-preserving topics.
 - Feed sections may include For You, Your Industry, Technology, Sales and Leadership, Local Market and Personal Interests. Cards retain publisher, canonical URL, publication date and rights-aware image attribution.
 - Actions: read original, listen with Ari, ask Ari, explain relevance, apply knowledge, follow topic, save and mark not interested. Clearly separate generated summary from original reporting and use the selected available voice for audio.

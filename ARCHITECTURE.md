@@ -7,7 +7,8 @@ Ari (MMG Field) is an independent React Native + Expo + TypeScript application. 
 ```text
 Expo Router shell
   ├─ Bootstrap state machine (always renders a recoverable screen)
-  ├─ Feature UI (Today, Activity, Coaching, Settings)
+  ├─ Primary navigation (Today, Intel, Coaching, Settings)
+  ├─ Today → History hub (Conversations, Recordings, Activity)
   ├─ SQLite local store (schema migrations + account-scoped rows)
   ├─ SecureStore session, API-token and AES key boundary
   └─ Encrypted audio queue and authenticated retry coordinator
@@ -44,6 +45,18 @@ Observed bundle inventories are evidence of presence, not proof of runtime behav
 Ambient rendering stays above bootstrap/auth/tab content through the root transparent shell. The orb is a deterministic Fibonacci-sphere point cloud projected with depth shading in native `react-native-svg` and animated with Reanimated. Ambient count adapts to viewport area and the persisted low/medium/high intensity setting; this is a density heuristic, not a device benchmark.
 
 Appearance storage is validated on read, serialized through a write queue, and rolls back failed writes while exposing a recoverable error. Switches are native `Switch` controls with accessible labels and state.
+
+## Navigation and history
+
+The four primary destinations are Today, Intel, Coaching and Settings. Activity is a section in the dedicated History hub, opened from the clock control on Today; the migration reads existing account-scoped SQLite events and recordings in place and does not rewrite or discard them. History separates private Ari conversations, employer-authorized sales recordings and work activity. Private conversation history is a future durable account-scoped feature and is not populated with fixtures. Long-term personal memory is a separate system, linked only through explicit authorized context and user controls. Intel currently presents an honest empty state until real attributable sources are connected.
+
+## Audio playback ownership
+
+The root `AudioPlaybackProvider` is the sole owner of one Expo Audio hook-managed player. Feature components own playback requests by stable account/session keys, not native player objects. Request resolution is abortable, generation-checked before native calls, and invalidated when an owner unmounts or navigation changes. Feature teardown may cancel pending work and request an owner-scoped pause while the root remains mounted; provider teardown never calls `pause`, `remove`, `release`, `replace` or `seekTo` on the hook-managed object. Expo's hook owns native release. Unit regressions simulate `ERR_USING_RELEASED_SHARED_OBJECT`; physical navigation-loop acceptance remains a separate device gate.
+
+## Adaptive appearance direction
+
+The current appearance implementation only persists particle, motion, haptic and Today-card preferences; it does not yet implement Light/Dark/System themes. The approved design calls for a centralized semantic-token theme provider with Light, Dark and System (default), live OS preference updates, immediate onboarding previews, Settings controls, optional outdoor contrast and reduced motion. Theme colors must meet WCAG AA text contrast, preserve dynamic type, adapt particles and avoid color-only status cues. Switching themes must not remount or interrupt the active recorder or root-owned audio player. This is roadmap scope after the P0 lifecycle acceptance.
 
 ## Shared intelligence engine
 

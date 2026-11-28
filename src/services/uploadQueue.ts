@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { listRetryableRecordingSessions, listRecordingSessions, updateRecordingSession, deleteRecordingSession, type RecordingSession } from '@/persistence/database';
 import { calculateFileSha256, deleteRemoteRecording, getRemoteRecording, hasBackendCredentials, retryRemoteRecording, uploadRecording } from '@/services/ariApi';
 import { cleanupSensitiveTemporaryFiles, decryptRecordingToCache, deleteQueuedAudio, encryptedRecordingUri, storeEncryptedRecording } from '@/services/secureAudioQueue';
+import { audioSessionController } from '@/audio/sessionController';
 
 const activeAccounts = new Set<string>();
 const retryDelayMs = (attempt: number) => Math.min(30 * 60_000, 15_000 * 2 ** Math.max(0, attempt - 1));
@@ -11,6 +12,7 @@ export async function recoverInterruptedRecordings(accountId: string) {
   await cleanupSensitiveTemporaryFiles();
   const sessions = await listRecordingSessions(accountId);
   for (const session of sessions.filter(item => ['recording', 'finalize_error'].includes(item.uploadState) || item.processingState === 'recording')) {
+    if (audioSessionController.isActiveSession(session.id)) continue;
     try {
       const completedCiphertext = await encryptedRecordingUri(session.id);
       if (completedCiphertext) {

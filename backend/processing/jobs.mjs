@@ -6,7 +6,24 @@ import { assertProcessingAuthorized, isProcessingAuthorized } from './authorizat
 
 let root = resolve(process.env.ARI_JOB_DIRECTORY ?? '/var/lib/ari/jobs');
 const active = new Set();
+const jobLocks = new Map();
 const safeId = id => /^[A-Za-z0-9_-]{1,128}$/.test(id);
+
+/** Serialize worker, upload, deletion and retention operations for one job. */
+export async function withJobLock(id, operation) {
+  if (!safeId(id)) throw new Error('Invalid recording identifier.');
+  const previous = jobLocks.get(id) ?? Promise.resolve();
+  let release;
+  const turn = new Promise(resolveTurn => { release = resolveTurn; });
+  const tail = previous.catch(() => {}).then(() => turn);
+  jobLocks.set(id, tail);
+  await previous.catch(() => {});
+  try { return await operation(); }
+  finally {
+    release();
+    if (jobLocks.get(id) === tail) jobLocks.delete(id);
+  }
+}
 
 export function configureJobDirectory(directory) {
   if (typeof directory !== 'string' || !directory || !resolve(directory).startsWith('/')) throw new Error('ARI_JOB_DIRECTORY must be an absolute path.');
@@ -38,11 +55,14 @@ export async function expireOldJobs({ providers, retentionDays }) {
   const threshold = Date.now() - Math.max(1, retentionDays) * 86_400_000;
   const jobs = await listJobs();
   for (const job of jobs) {
-    if (['deleted', 'expired'].includes(job.state) || new Date(job.receivedAt ?? job.createdAt).getTime() >= threshold) continue;
-    if (job.audio?.key) await providers.storage.remove(job.audio.key);
-    if (job.debrief?.key) await providers.storage.remove(job.debrief.key);
-    job.state = 'expired'; job.transcript = undefined; job.coaching = undefined; job.audio = undefined; job.debrief = undefined;
-    job.expiredAt = new Date().toISOString(); await persist(job);
+    await withJobLock(job.id, async () => {
+      const current = await readJob(job.id);
+      if (!current || ['deleted', 'expired'].includes(current.state) || new Date(current.receivedAt ?? current.createdAt).getTime() >= threshold) return;
+      for (const key of new Set([current.audio?.key, current.debrief?.key, current.pendingAudioKey, current.pendingDebriefKey].filter(Boolean))) await providers.storage.remove(key);
+      current.state = 'expired'; current.transcript = undefined; current.coaching = undefined; current.audio = undefined; current.debrief = undefined;
+      delete current.pendingAudioKey; delete current.pendingDebriefKey;
+      current.expiredAt = new Date().toISOString(); await persist(current);
+    });
   }
 }
 
@@ -60,7 +80,11 @@ export async function createUploadJob({ id = randomUUID(), accountId, checksum, 
 
 export async function saveJob(job) { job.stateVersion = (job.stateVersion ?? 0) + 1; job.updatedAt = new Date().toISOString(); await persist(job); return job; }
 
-export async function runProcessingJob(id, { providers, config, maxAttempts = 4, sleep = ms => new Promise(resolveSleep => setTimeout(resolveSleep, ms)) }) {
+export function runProcessingJob(id, options) {
+  return withJobLock(id, () => runProcessingJobUnlocked(id, options));
+}
+
+async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4, sleep = ms => new Promise(resolveSleep => setTimeout(resolveSleep, ms)) }) {
   if (active.has(id)) return false;
   active.add(id);
   let job;
@@ -101,10 +125,14 @@ export async function runProcessingJob(id, { providers, config, maxAttempts = 4,
     const audio = await providers.synthesize(speechText, voiceId, { speed: job.voiceSpeed ?? 1 });
     const key = `debriefs/${job.accountId}/${job.id}.mp3`;
     assertProcessingAuthorized(job, config);
+    job.pendingDebriefKey = key; await saveJob(job);
     const stored = await providers.storage.put(key, audio, { jobId: job.id, kind: 'coaching-debrief' });
     assertProcessingAuthorized(job, config);
+    job.debrief = { key, checksum: stored.checksum, bytes: stored.bytes, verified: false };
+    delete job.pendingDebriefKey;
+    await saveJob(job);
     await providers.storage.verify(key, stored.checksum);
-    job.debrief = { key, checksum: stored.checksum, bytes: stored.bytes };
+    job.debrief.verified = true;
     job.state = 'complete'; job.completedAt = new Date().toISOString(); await saveJob(job);
   } catch (error) {
     if (error?.code === 'PROCESSING_NOT_AUTHORIZED') return false;
@@ -113,6 +141,31 @@ export async function runProcessingJob(id, { providers, config, maxAttempts = 4,
     job.lastError = error?.status ? `Processing provider returned HTTP ${error.status}.` : 'Processing failed; retry is available.';
     await saveJob(job);
   } finally { active.delete(id); }
+}
+
+/** Waits for any active pipeline stage, tombstones the job, then removes every known object key. */
+export function deleteProcessingJob(id, accountId, providers) {
+  return withJobLock(id, async () => {
+    const job = await readJob(id);
+    if (!job || job.accountId !== accountId) return { status: 'not_found' };
+    if (job.state === 'deleted') return { status: 'deleted' };
+    job.state = 'deleting';
+    await saveJob(job);
+    try {
+      const keys = new Set([job.audio?.key, job.debrief?.key, job.pendingAudioKey, job.pendingDebriefKey].filter(Boolean));
+      for (const key of keys) await providers.storage.remove(key);
+    } catch {
+      job.state = 'delete_retryable';
+      job.lastError = 'Cloud deletion did not finish; retry deletion to remove all stored audio.';
+      await saveJob(job);
+      return { status: 'retryable_error' };
+    }
+    job.state = 'deleted'; job.transcript = undefined; job.coaching = undefined; job.audio = undefined; job.debrief = undefined;
+    delete job.pendingAudioKey; delete job.pendingDebriefKey;
+    job.deletedAt = new Date().toISOString();
+    await saveJob(job);
+    return { status: 'deleted' };
+  });
 }
 
 export async function recoverJobs(schedule, config) {

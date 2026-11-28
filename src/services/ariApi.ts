@@ -35,6 +35,7 @@ export async function clearApiToken(accountId: string) { await SecureStore.delet
 
 async function authenticatedRequest(accountId: string, path: string, init: RequestInit = {}) {
   const [base, token] = await Promise.all([loadApiBaseUrl(), SecureStore.getItemAsync(TOKEN_KEY(accountId))]);
+  if (init.signal?.aborted) throw new Error('Audio request was cancelled.');
   if (!base || !token) throw new Error('Connect an authenticated Ari backend in Settings.');
   const response = await fetch(`${base}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.headers as Record<string, string> | undefined) } });
   if (response.status === 401) throw new Error('Ari backend session expired. Reconnect to continue syncing.');
@@ -94,8 +95,8 @@ export async function listRemoteRecordings(accountId: string) {
   return (await response.json() as { recordings: RemoteRecording[] }).recordings;
 }
 
-export async function getAudioUrl(accountId: string, id: string, kind: 'original' | 'debrief') {
-  const response = await authenticatedRequest(accountId, `/v1/recordings/${encodeURIComponent(id)}/${kind}`);
+export async function getAudioUrl(accountId: string, id: string, kind: 'original' | 'debrief', signal?: AbortSignal) {
+  const response = await authenticatedRequest(accountId, `/v1/recordings/${encodeURIComponent(id)}/${kind}`, { signal });
   if (!response.ok) throw new Error(`Audio is not available (${response.status}).`);
   const body = await response.json() as { url: string };
   const parsed = new URL(body.url);
@@ -109,8 +110,8 @@ export async function getVoiceCatalog(accountId: string) {
   return (await response.json() as { voices: Array<{ id: string; available: boolean; previewAvailable: boolean; unavailableReason?: string | null }> }).voices;
 }
 
-export async function getVoicePreview(accountId: string, voiceId: string, speed: number) {
-  const response = await authenticatedRequest(accountId, `/v1/voices/${encodeURIComponent(voiceId)}/preview?speed=${encodeURIComponent(speed)}`);
+export async function getVoicePreview(accountId: string, voiceId: string, speed: number, signal?: AbortSignal) {
+  const response = await authenticatedRequest(accountId, `/v1/voices/${encodeURIComponent(voiceId)}/preview?speed=${encodeURIComponent(speed)}`, { signal });
   if (!response.ok) throw new Error(`Voice preview is unavailable (${response.status}).`);
   return response.json() as Promise<{ url: string; checksum: string; cached: boolean }>;
 }

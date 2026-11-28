@@ -18,7 +18,7 @@
 4. Force-stop and relaunch; confirm local state restores without a blank screen.
 5. Disable network; confirm offline-limited state and cached Today remain usable.
 6. Create a sample activity; confirm it appears in the local outbox.
-7. Navigate across Today, Activity, Coaching and Settings.
+7. Navigate across Today, Intel, Coaching and Settings; open History from the Today clock and verify Recordings and Activity.
 8. Sign out; confirm session material is cleared and the signed-out screen is visible.
 
 Physical acceptance passed on Pixel 11. The pending sample event survived force-stop and was visible offline. After sign-out and a further force-stop, the device returned to the signed-out screen. Wi-Fi and mobile data were restored following the offline test.
@@ -55,6 +55,28 @@ Android version code 2 is built and its development signature and native splash 
 - [ ] Verify per-account voice and speed persist. Sia remains intended default; River is development available only.
 
 Cloud upload authentication and physical microphone/playback acceptance remain outstanding for this source pass.
+
+## P0 Expo Audio lifecycle and approved navigation
+
+- [x] One root-scoped `useAudioPlayer` owns native player lifetime; feature components request playback with scoped owners.
+- [x] Recording and voice-preview teardown abort pending work and cannot manually release hook-managed native state.
+- [x] Regression simulates `ERR_USING_RELEASED_SHARED_OBJECT` after teardown and verifies no native call occurs; verifies async resolution cancellation, single-player serialization, idempotent pause and owner isolation.
+- [x] Navigation model tests verify Today, Intel, Coaching and Settings and the Today-to-History surface.
+- [x] Intel renders a truthful empty state; no fabricated article fixtures.
+- [x] History source surfaces separate Conversations, Recordings and Activity sections; existing session/activity persistence is read in place.
+- [x] v0.3.2 Preview 1 APK built with embedded JS, package `com.mmg.field.dev`, versionCode 10, same development signer as v0.3.1 Preview 2; SHA-256 and artifact evidence are in `PROGRESS.md` and the versioned handoff.
+- [ ] Physical Pixel: Today → Intel → Coaching → Settings → Today, repeat at least 20 times.
+- [ ] Physical Pixel: leave screen during original recording playback and during voice preview; no fatal exception, leaked/overlapping audio or data loss.
+- [ ] Physical Pixel: rapid tab switches, app background/reopen, offline mode and pre-existing saved recordings.
+- [ ] Physical Pixel: confirm History shows saved recordings, transcripts, coaching, sync status, retry and delete; confirm activity remains account-scoped.
+- [ ] Private conversations are not yet implemented; do not create fake conversation history. Cross-device continuity is not implemented.
+- [ ] Investigate Android warning “Unsupported type for radius property: Null” with a device stack trace. Static source scan found no explicit null corner-radius styles; physical origin remains unresolved.
+
+## Adaptive appearance roadmap acceptance (not implemented)
+
+- [ ] Light, Dark and System (default) modes follow OS changes without restart.
+- [ ] Onboarding picker has previews and applies selection immediately; Settings exposes the same modes, optional high-contrast outdoor mode and reduced motion.
+- [ ] Theme tokens cover all screens and native status/navigation bars; WCAG AA, dynamic type, state cues and theme changes during audio sessions are verified.
 
 ## Ari v0.3.1 security and cloud integration source gate
 

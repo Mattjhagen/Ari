@@ -1313,13 +1313,13 @@ No repository files, production services or application configurations were modi
 
 Field helps the representative prepare, act and develop throughout the workday. The shared intelligence engine supports five proposed experiences: Talk for contextual conversation, Actions for reviewed work, Brief for priorities, Intel for attributed reporting and Coach for evidence-backed practice.
 
-Phase 1.5 retains Today, Activity, Coaching and Settings and finishes native visual acceptance first. Prototype the expanded navigation and contextual links with isolated fixtures. Preserve operational access to Activity, Territory, Calendar, Leads, Sales and Settings.
+The four primary destinations are Today, Intel, Coaching and Settings. The clock control on Today opens a dedicated History hub containing separate Conversations, Recordings and Activity sections. Move the existing Activity experience into History without rewriting or deleting its persisted account-scoped recording or activity data. Keep current navigation deterministic and accessible. Intel remains an honest empty/onboarding state until real attributable news sources and authorized personalization are available; never render fictional articles as news.
 
 Start with mock read-only connectors and source-linked recommendations. Live access and external actions require separate grants, tenant and employee isolation, evidence provenance and auditable execution. See [Intelligence architecture](INTELLIGENCE-ARCHITECTURE.md) for experience contracts, workflow boundaries, schemas and delivery order.
 
 ## Interactive intelligence expansion
 
-After Phase 1.5 Pixel acceptance, introduce original Talk, Actions, Brief, Intel and Coach experiences incrementally. Use the shared authorized intelligence engine and preserve offline operation, local data and stable rendering.
+After Phase 1.5 Pixel acceptance, introduce original Talk, Actions, Brief and Coach experiences incrementally, and implement the personalized Intel feed when its source and privacy gates pass. Use the shared authorized intelligence engine and preserve offline operation, local data and stable rendering.
 
 - **Talk and Actions.** Drive the gold particle orb from explicit idle, listening, processing, speaking and paused states. Expand the orb during active turns and keep reduced-motion behavior. Provide independent microphone and speaker mute, interruption, pause, resume and end. Keep persistent action shortcuts available alongside sourced recommendations.
 - **Intel.** Offer role-aware editorial cards, attributable imagery, summaries, publication timestamps, audio briefings with play/pause/resume, sharing, bookmarks, topic preferences and a clear explanation of relevance. Let users ask how an item applies to their work. Include industry, competitive, product, company, territory, sales education, Try this and Big picture categories. Use authorized sources for factual claims and clearly labeled fixtures in the prototype.
@@ -1353,7 +1353,7 @@ Gemini models must be tested for actual generation capability, not inferred from
 
 ### Later product direction, gated by release acceptance
 
-The complete sequenced vision is maintained in `ROADMAP.md` and `INTELLIGENCE-ARCHITECTURE.md`. Phase 1.5 remains parked at Pixel acceptance with Today, Activity, Coaching and Settings unchanged. Do not implement the following phases until v0.3.1 acceptance and physical testing are complete:
+The complete sequenced vision is maintained in `ROADMAP.md` and `INTELLIGENCE-ARCHITECTURE.md`. The four primary destinations are Today, Intel, Coaching and Settings; Today opens History for Conversations, Recordings and Activity. The Expo Audio crash remediation and the preservation of existing Activity data take precedence over feature expansion. Do not begin dependent product phases until the applicable release and physical acceptance gates pass:
 
 1. **v0.4.0 Premium native experience:** OLED-black, white, graphite, gold and amethyst native design; resumable onboarding; provider-independent MMG authentication boundary; assistant naming; voice/interests/goals; individually explained permissions; privacy consent; schedule and notification preferences. Background recording requires platform-native support, visible recording status and deliberate stop protection. Do not assume MMG's SSO vendor.
 2. **v0.5.0 Personal intelligence:** separate private AI conversations, durable consent-controlled personal memory with provenance and correction/deletion, and useful scheduled/event-driven notifications with quiet hours, deduplication, frequency limits and timezone handling. Personal context is not management-visible by default.
@@ -1364,3 +1364,15 @@ The complete sequenced vision is maintained in `ROADMAP.md` and `INTELLIGENCE-AR
 ### Universal constraints
 
 Use synthetic test content only until separate approval and compliance review. Never purchase subscriptions, activate billable services, deploy production changes, expose credentials, fabricate provider results, or modify unrelated MMG-Recovery infrastructure. Preserve `com.mmg.field.dev`, existing signing identity, installed data and local persistence. Maintain reproducible local builds, run security/secret scans before publishing, and report verified evidence separately from untested implementations. Keep source checkpoints and APKs tied to their actual commits when Git access is available.
+
+### Unified navigation and History
+
+The approved primary tabs are **Today, Intel, Coaching and Settings**. Today’s upper-right clock opens a dedicated History hub with three separate sections: **Conversations**, **Recordings** and **Activity**. Move existing Activity functionality into History without rewriting or deleting existing recording or event data.
+
+Conversations will contain actual private Ari voice and text conversations, with resume-in-context, generated titles, chronological grouping, search, pin, rename, archive, delete and new-conversation actions. Cross-device continuity requires authenticated durable sync. Never seed fabricated conversations. Recordings contain employer-authorized sessions, original playback, transcripts, coaching and processing/synchronization status. Activity contains work events, follow-ups, completed tasks, reminders and relevant history.
+
+Keep private conversation history and employer-authorized recordings separate across authorization, persistence, APIs, presentation, retention and management access. Conversation history and long-term personal memory are distinct user-controlled systems: memory is not a transcript archive, and conversations are not automatically retained as memory. Context can pass between them only through explicit authorized memory operations and policy checks. Intel remains an honest empty/onboarding state until real attributable sources and authorized personalization exist; never fabricate news, citations or dates.
+
+### Adaptive appearance
+
+The permanent appearance requirement is Light, Dark and System modes, with System as the default and live response to OS appearance changes. Onboarding will offer a dedicated mode picker with interactive previews and immediate application. Settings will expose the same modes, optional high-contrast outdoor mode and reduced motion. Persist choices locally and later sync through authenticated user preferences. A centralized semantic token provider must cover all screens, overlays, status/navigation bars, recording and PTT surfaces, onboarding, notifications where supported, and loading/empty/error states. Dark uses OLED black, white, muted gold and amethyst; Light uses soft white, near-black text, darker gold and deeper purple. Adapt particles for contrast. Meet WCAG AA text contrast, support font scaling, avoid clipped content, and do not convey state by color alone. Theme changes must preserve active recording and playback ownership. This is roadmap direction; do not begin its implementation until current P0 audio lifecycle remediation and acceptance are complete.
