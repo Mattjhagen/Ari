@@ -1,4 +1,5 @@
 import { AudioPlaybackLifecycle, type AudioPlayerPort } from '../src/audio/playbackLifecycle';
+import { resolveAppearance } from '../src/theme/colors';
 
 function mockPlayer() {
   let released = false;
@@ -67,5 +68,17 @@ describe('single-owner audio player lifecycle', () => {
     fake.release();
     expect(owner.pause()).toBe(false);
     expect(fake.calls).toHaveLength(62);
+  });
+
+  it('keeps the root-owned player active while appearance tokens switch', async () => {
+    const fake = mockPlayer();
+    const owner = new AudioPlaybackLifecycle(fake.player);
+    await owner.playAfter('recording', async () => 'recording.m4a');
+    const originalCalls = [...fake.calls];
+    const paletteModes = ['light', 'dark', 'system'].flatMap(choice => [resolveAppearance(choice as 'light' | 'dark' | 'system', 'light'), resolveAppearance(choice as 'light' | 'dark' | 'system', 'dark')]);
+    expect(paletteModes).toEqual(['light', 'light', 'dark', 'dark', 'light', 'dark']);
+    expect(owner.getOwner()).toBe('recording');
+    expect(owner.isActive()).toBe(true);
+    expect(fake.calls).toEqual(originalCalls);
   });
 });

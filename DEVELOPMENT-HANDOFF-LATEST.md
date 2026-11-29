@@ -1,116 +1,113 @@
-# Ari v0.3.2 Preview 2 — Development Handoff
+# Ari v0.3.3 Preview 1 — Development Handoff
 
-**Date:** 2026-11-28
-**Version / Android build:** 0.3.2 / versionCode 11
-**Application label / package:** Ari / `com.mmg.field.dev`
-**Source branch / inspected HEAD:** `main` / `7ec1121d75cd2670841ef1cbcc01b54eb89c3597`
-**Build/source relationship:** Preview 2 was built from the current dirty workspace snapshot. Exact APK-to-commit correspondence remains unverified. The release tag identifies the separately reviewed source checkpoint reconciled on top of Preview 1 checkpoint `db17ef3`.
+Date: 2026-11-28
+
+Status: source/build preview ready for physical review; not physically accepted
+This is the sanitized development handoff for the GitHub prerelease. The design-reference images are not included.
 
 ## Executive summary
 
-This checkpoint refines History into a top-level segmented destination with Conversations, Recordings and Activity. Conversations is selected by default. The sections retain their own scroll positions, the History header has a left back control and right search control, and search filters the local recording and activity data. The existing centralized audio playback owner remains above the screen tree.
+Ari v0.3.3 adds the adaptive appearance layer and visual-consistency refinements on top of the v0.3.2 navigation, segmented History and centralized audio lifecycle work. New installs default to System appearance; Settings and onboarding offer Light, Dark and System selection with immediate preview/application. The orb renderer now requests substantially higher particle density with viewport/intensity adaptation and a theme-aware gold/purple palette.
 
-The Expo Audio teardown crash remediation from the preceding checkpoint remains in place. A lifecycle regression now exercises 20 repeated History section changes while the root-owned player remains usable. The Preview 2 Android release build succeeded, and its package and signing certificate match Preview 1. Automated checks passed. The initial physical-device visual review was completed after the build.
+The permanent design library is now documented in `DESIGN-SYSTEM.md` and `DESIGN-REFERENCES.md`. Its supplied approval index was read and all 13 PNGs were inspected individually. The index identifies the Daily Debrief upload as the exact approved conversation image, identifies five other originals as having unverified individual approval, and calls the seven static recreations illustrative. These distinctions are reflected in implementation guidance and the roadmap.
 
-**Readiness:** the initial visual review is complete. Functional device acceptance remains pending. Cloud intelligence and production processing are not accepted or enabled.
+TypeScript, Jest, backend tests, Android JavaScript export and local Android release compilation passed. The APK is version 0.3.3 / Android versionCode 12, package `com.mmg.field.dev`, with the existing development signer. It is an installable preview binary, not device acceptance. No device was attached. The APK was built from an isolated copy of a dirty working tree. Exact correspondence to any clean commit remains unverified.
 
-## Changes since Preview 1
+## Changes since v0.3.2 Preview 2
 
-- Replaced the vertically stacked History section cards with three horizontal pill tabs: Conversations, Recordings and Activity.
-- Added the safe-area-aware History header with a gold back arrow, large left-aligned title and upper-right search control.
-- Kept each section mounted with its own scroll view and restored its scroll offset when returning to the section.
-- Added subtle layout transition and haptic feedback on section selection.
-- Added chronological lists for recordings and activity. Recording secondary retry/delete actions are presented in the row overflow menu; playback, transcript and coaching remain available from the recording entry.
-- Added an honest Conversations empty state and outlined New conversation affordance. Since private Ari conversations do not exist yet, the action reports that the feature is unavailable and creates no fake record.
-- Added a navigation regression asserting the section order/default and an audio lifecycle regression for repeated section changes.
-- Updated GOAL.md, ROADMAP.md, ARCHITECTURE.md, NATIVE-DESIGN-STANDARD.md, ACCEPTANCE.md and PROGRESS.md with the approved design and acceptance status.
+- Added a centralized Light/Dark/System preference model and semantic palette resolution. System is the new-install default and responds to OS color-scheme changes. Appearance persists through the existing local preference store.
+- Added immediate appearance controls and previews to Settings and the existing onboarding sequence; added optional high-contrast outdoor mode and retained reduced-motion preference.
+- Applied theme-aware styles to Today, navigation, shared UI, recording controls, voice preferences, Settings, onboarding, native status/navigation bars and native control color scheme. The root audio providers remain outside theme-specific screen state to avoid player remount/disposal on appearance change.
+- Changed ordinary buttons to outlined black/white (dark mode) or light/near-black (light mode) treatments with thin gold borders.
+- Increased the particle target to 1,200 at medium and 1,500 at high intensity, with an 850 low mode and viewport adaptation. Points are smaller, perspective/depth shaded, theme-aware, primarily gold, and use sparse amethyst accents. This is source/configuration intent; physical frame rate and perceived density have not been measured.
+- Removed the user-facing “MMG FIELD” header, removed the “Save sample activity” development action, marked locally stored legacy clips as unverified, and improved visible recording/connection copy wrapping.
+- Added appearance-resolution, contrast, particle-density/palette and root audio-lifecycle regression coverage.
+- Added `DESIGN-SYSTEM.md` and `DESIGN-REFERENCES.md`; updated `AGENTS.md`, `GOAL.md`, `ROADMAP.md`, `PROGRESS.md` and `ACCEPTANCE.md` to require reference consultation, preserve provenance distinctions, and keep private reference media out of releases absent review.
 
-## Audio crash remediation
+## Current feature status
 
-The confirmed crash was `ERR_USING_RELEASED_SHARED_OBJECT` during passive-effect teardown: a screen called `AudioPlayer.pause()` after Expo Audio had released the hook-managed shared player. The implementation now gives the application one root-owned playback player in `AudioPlaybackProvider`; screens access the shared controller rather than creating or disposing hook-managed players. The Expo hook lifecycle owns native release. The lifecycle helper protects asynchronous playback operations and avoids using a released player. Screen changes pause through the shared owner.
+### Implemented in source and automated checks
 
-The regression suite covers component disposal, asynchronous cancellation, released-object errors and 20 repeated History section transitions. It does not replace physical stress testing across all four tabs, recording playback and voice preview. The user reports that Preview 1 navigation crash symptoms appeared resolved on a physical device; that is user-reported acceptance evidence, not a Preview 2 test result.
+- Four primary destinations remain Today, Intel, Coaching and Settings. Today opens History; History has Conversations, Recordings and Activity segments. Existing local recordings/activity remain readable without destructive migration.
+- Expo Audio player lifetime is centralized at the root. Screen-level components cannot manually release the hook-owned player. Existing regression tests cover asynchronous cancellation, single-player ownership, repeated History tab changes and released shared-object teardown.
+- Light/Dark/System preference parsing, persistence defaults, live scheme resolution and semantic text/button contrast are tested. Theme switching does not invoke or dispose the centralized audio owner.
+- Particle generation parameters and adaptive count selection are tested. This does not validate native GPU/CPU performance.
+- History Conversations remains an honest empty state. Intel remains an honest empty state; no fabricated stories or conversation fixtures were added.
+- Native recording, local persistence, encrypted queued-upload infrastructure, API/job adapters, transcript/coaching rendering and audio playback interfaces remain present as previously documented. The complete cloud pipeline is not accepted end-to-end.
 
-The earlier `radius: null` React Native warning was reported for investigation. This source checkpoint does not establish a device-verified resolution for that warning.
+### Partial, unverified, or roadmap-only
 
-## History functionality and continuity architecture
+- Appearance has source-level semantic tokens and mode-aware surfaces, but full visual acceptance across every screen, native overlay, device font size and direct sunlight requires a physical device. Screen-specific preview colors are illustrative UI elements; the particle palette is intentionally specialized.
+- The dense orb target is implemented as an adaptive requested density; no physical device frame-time, battery or thermal measurements were made.
+- Personal conversations, resumable conversation history, true provider-backed title/classification/training relevance, evidence-grounded spoken coaching, real Intel research/articles, intelligent push notifications and genuine dual-orb LiveKit PTT remain future or externally gated functionality. The reference pack is not product data or proof these work.
+- Android background/screen-off recording, persistent notification, interruption behavior and stop protection need device acceptance. Existing code behavior must not be described as fully field-verified.
+- Sia remains the intended production voice; River is the development fallback. Voice-provider availability and licensing are controlled outside this UI milestone.
 
-**Implemented:** segmented navigation, safe-area header, local search across recordings and activity, chronological recording/activity lists, recordings’ existing playback/transcript/coaching/status and retry/delete paths, section scroll retention, accessible tab selection, transition and haptic feedback, and honest empty state for Conversations.
+## Reference review and handling
 
-**Not implemented:** private text/voice conversation persistence, generated titles, resume/context continuity, cross-device synchronization, conversation search/pin/rename/archive/delete, long-term personal memory, and populated task/reminder activity feeds. The New conversation control does not create a conversation. No fabricated conversation data is displayed. Existing recordings and their local metadata are retained.
+The approved-design pack was inspected from the extracted local directory. Individual classification and feature/milestone mapping are in `DESIGN-REFERENCES.md`; reusable patterns and safeguards are in `DESIGN-SYSTEM.md`.
 
-Recordings represent employer-authorized work sessions; future Ari conversations must remain in a separate personal-history store with explicit user controls. That privacy boundary is documented as an architectural requirement, not yet an implemented conversation feature.
+- Daily Debrief: exact conversation upload marked approved in the pack's index; target for evidence-linked debrief layout.
+- Five library originals (orb dashboard, Intel feed/story, morning briefing, personal coaching): individual approval is unverified in the pack index. Use only as attributed visual/behavioral guidance; the old MMG dashboard is not Ari identity or a data/layout target.
+- Seven static recreations: concept states with illustrative copy/data/controls, not approved evidence of shipped functionality.
+- Existing APK screenshots remain historical comparison material; third-party application references remain inspiration only.
+- The reference directory remains Git-ignored and was excluded from the isolated build copy. It is not in the APK or release bundle.
 
-## Appearance roadmap
+## Verification evidence
 
-Light, Dark and System appearance selection, system-change observation, onboarding previews, outdoor contrast and reduced-motion preferences remain roadmap requirements. This checkpoint does not implement a centralized theme provider or claim every screen is tokenized. Existing black, white, gold and purple styling is preserved. The new History components should be migrated to semantic tokens as part of the appearance implementation.
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm test -- --runInBand` — passed, 11 suites / 34 tests.
+- `npm run test:backend` — passed, 11 tests, including auth/account isolation, checksum/idempotency, fail-closed processing, Gemini retry/fallback behavior, job recovery and no-fabricated-output checks. These tests mock providers.
+- `EXPO_NO_TELEMETRY=1 npx expo export --platform android` — passed; Expo Android bundle output 4.68 MB Hermes artifact.
+- `git diff --check` — passed.
+- Targeted source pattern scan across `app/`, `src/`, and `backend/` found no private-key markers, AWS access-key patterns, or long literal bearer-token patterns. This was not a full secret scanner and did not scan Git history. Provider credential file was not read.
+- Targeted scan of the APK's embedded JavaScript bundle found no Google API key, AWS access-key or private-key markers. Inspection confirmed the APK contains no `branding/references/` or `approved-designs/` media. Pattern scans are limited and do not prove absence of every secret class.
+- `adb devices -l` — no devices attached; no install or physical test was performed.
+- Live cloud provider connectivity was not retested in this appearance/design pass. Historical provider results are separate: R2 synthetic object/signed-URL/checksum/delete smoke passed; Gemini authentication/model discovery worked but generation/transcription/coaching are not verified and prior generation failed with HTTP 503/timeout or inaccessible-model errors; ElevenLabs River synthetic synthesis previously returned HTTP 200, while Sia generation returned HTTP 402; LiveKit connectivity and a scoped token with publishing disabled previously passed. These are prior isolated tests, not v0.3.3 acceptance or end-to-end evidence.
 
-## Testing and build evidence
+## Android artifact
 
-- `npm run typecheck` — passed.
-- `npm test -- --runInBand` — 11 suites, 28 tests passed.
-- `npm run test:backend` — 11 tests passed.
-- Android release build — `BUILD SUCCESSFUL` in 8m 43s from an isolated temporary source copy. The repository `android/` tree was not built in place.
-- Expo public configuration — SDK 54, package `com.mmg.field.dev`, version 0.3.2, Android versionCode 11.
-- `aapt dump badging` — package/version/build verified from APK.
-- APK includes `assets/index.android.bundle` (3,050,896 bytes); bundle contains the new History UI markers.
-- `apksigner verify` — valid. Preview 2 signer SHA-256 is `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`, identical to archived Preview 1.
-- APK targeted bundle scan found no Gemini key-pattern, ElevenLabs header name, AWS access-key pattern or backend.env reference. This is a narrow APK check, not a full source or Git-history secret scan.
-- `adb devices -l` — no device attached. No on-device checks were run during the build session. The subsequent review is recorded below.
-- `git diff --check` — passed for the reconciled changes.
+- Artifact: `artifacts/releases/ari-v0.3.3-preview.1.apk`
+- Version: `0.3.3`
+- Android versionCode: `12`
+- Package: `com.mmg.field.dev`
+- Launcher label: `Ari`
+- Size: `95,630,776` bytes
+- SHA-256: `6abfb8134833b4b47acf5665c5e36f5290c4e699c7014a03ec4c94a1bbc93a37`
+- Checksum file: `artifacts/releases/ari-v0.3.3-preview.1.apk.sha256` (verified with `sha256sum -c`).
+- Build: isolated temporary source copy, Expo prebuild, Gradle `assembleRelease`, SDK 54 / Gradle 8.14.3 / NDK 27.1.12297006. Build completed successfully in 17m34s. The existing development keystore was copied into the temporary build tree; repository `android/` files were not regenerated.
+- `aapt` verified package/version/build number. APK contains `assets/index.android.bundle` (3,061,612 bytes). `apksigner` verified the signature and the signer SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`, identical to archived v0.3.2 Preview 2.
+- No APK install was performed. Existing on-device app data was not touched.
 
-### Preview 2 artifact
+## Source and release status
 
-- APK: `artifacts/releases/ari-v0.3.2-preview.2.apk`
-- Size: 95,614,296 bytes
-- SHA-256: `47d3df0ec9e0fa50d70c20f35231242d4acc9a4e4874ebbd4a2e7f010e3d2a51`
-- Checksum file: `artifacts/releases/ari-v0.3.2-preview.2.apk.sha256` — verified with `sha256sum -c`.
-- Versioned report: `artifacts/releases/ari-v0.3.2-preview.2-DEVELOPMENT-HANDOFF.md`
-- Preview 1 archive and checksum remain unchanged; its checksum was reverified.
+- Branch: `main`.
+- Inspected Git HEAD: `7ec1121d75cd2670841ef1cbcc01b54eb89c3597`.
+- The original build workspace contained uncommitted v0.3.3 appearance and reference documentation changes, plus earlier audio, navigation and backend work. The release checkpoint was reconciled in a separate clone on top of the existing v0.3.2 Preview 2 checkpoint.
+- Build provenance: the APK was compiled from an isolated copy of the dirty working tree. Exact correspondence to Git HEAD or any source commit is **not verified**.
+- Existing v0.3.2 archives were preserved. This preview uses a unique filename and checksum.
+- `branding/references/` remains excluded from Git. The local reference images were not staged, copied to the build, included in the APK or attached to a release.
 
-## Physical-device review
+## Remaining acceptance and blockers
 
-The initial visual review on a physical Android device showed Today, Intel, Coaching and Settings. All three History sections displayed: Conversations, Recordings and Activity. Existing recordings were visible in Recordings. Playback, search and repeated-navigation or audio lifecycle stress testing remain unverified. Full device acceptance is pending.
+1. Install this APK over the existing Ari development application on the Pixel; verify package/signing continuity and existing recording data.
+2. Inspect Today, Intel, Coaching, Settings and all History sections in Light, Dark and System. Change Android appearance without restarting. Test narrow widths, large text, safe areas, high contrast and sunlight readability.
+3. Exercise appearance changes during recording and playback; verify no audio player lifecycle errors or data loss.
+4. Measure orb particle quality, frame pacing, heat and battery at each intensity on representative devices.
+5. Re-run the required 20-cycle navigation and audio teardown regression on device; check screen-off/background capture only with synthetic/consented content and the proper visible native state.
+6. Backend deployment and protected credentials/authorization setup remain operator-gated. Gemini has no verified live transcription/structured coaching result. Do not treat mocked tests or provider adapters as live pipeline acceptance.
+7. Build a future preview from a clean checkpoint to establish exact binary-to-source provenance.
 
-The review also identified sparse orb particles, older MMG FIELD header branding, heavy typography, Settings content scrolling beneath the navigation bar, clipped status and disclaimer text, synthetic recordings labeled as sales recordings, and inconsistent primary button text color.
+## Source checkpoint contents
 
-### Remaining functional acceptance
+The checkpoint includes the reviewed appearance and theme providers, onboarding, Today and shared components, particles, app configuration, dependencies, tests and project documentation. It retains the audio, navigation and backend changes already present in the v0.3.2 Preview 2 checkpoint, along with its acceptance record and archived release files. The checkpoint excludes local environments, signing material, generated native directories, build caches, runtime data, APKs and private reference media.
 
-1. Today → History and back; safe-area header and search placement.
-2. Each History pill selection at least 20 times; only selected section is visible and each section restores its scroll position.
-3. Playback of a saved recording, then switch History sections and leave History; no crash, stale player access or overlapping playback.
-4. Transcript/coaching details, sync status, retry and deletion with existing data.
-5. Search result behavior and empty Conversations state; no synthetic conversation appears.
-6. Navigate across Today, Intel, Coaching and Settings repeatedly, then background/reopen with no backend connection.
+This development prerelease leaves physical-device acceptance, live cloud processing and production readiness open.
 
-## Cloud, security and infrastructure limits
+## Publication verification
 
-This UI checkpoint performed no live provider tests. Historical reports document isolated R2 and ElevenLabs River checks and LiveKit token/configuration work; they do not verify the current complete workflow. Gemini generation remains unresolved in historical provider runs (model availability/generation failures including 404/503/timeout conditions). No real transcript or coaching is synthesized by this UI change. End-to-end recording → upload → real Gemini transcript/coaching → River speech → secure playback remains unverified.
-
-Previously documented security work includes server fail-closed processing controls, authorized synthetic testing, token revocation/rate limits and account-scoped upload tests. Remaining limits include the incomplete deletion-versus-worker coordination in the API path, lack of activated dedicated Ari service, no approved live-customer processing, and temporary plaintext exposure during native capture / encryption cleanup risk. No credentials are included in this handoff. No deployment, paid service activation or provider processing was performed for Preview 2.
-
-## Repository checkpoint and file inventory
-
-At inspection, branch `main` was at `7ec1121d75cd2670841ef1cbcc01b54eb89c3597`; the worktree was dirty. The active development workspace was inspected without changing it. The APK was built from a workspace snapshot that included these changes; because the worktree was not committed, the APK cannot be tied to the HEAD SHA.
-
-### Modified tracked files
-
-`ACCEPTANCE.md`, `ARCHITECTURE.md`, `DEVELOPMENT-HANDOFF-LATEST.md`, `GOAL.md`, `NATIVE-DESIGN-STANDARD.md`, `PROGRESS.md`, `ROADMAP.md`, `app.json`, `app/_layout.tsx`, `app/index.tsx`, `backend/processing/jobs.mjs`, `package-lock.json`, `package.json`, `src/components/NativeRecordingControl.tsx`, `src/components/VoicePreferencesPanel.tsx`, `src/persistence/database.ts`, `src/services/ariApi.ts`, `src/services/uploadQueue.ts`, `src/theme/colors.ts`.
-
-### New source and documentation files
-
-`BACKEND-OPERATIONS.md`, `DEVELOPMENT-HANDOFF.md`, `src/audio/AudioPlaybackProvider.tsx`, `src/audio/playbackLifecycle.ts`, `src/audio/sessionController.ts`, `src/navigation/tabs.ts`, `tests/audio-playback-lifecycle.test.ts`, `tests/audio-session-controller.test.ts`, `tests/navigation.test.ts`.
-
-### New Preview 2 release files
-
-`artifacts/releases/ari-v0.3.2-preview.2.apk`, `artifacts/releases/ari-v0.3.2-preview.2.apk.sha256`, `artifacts/releases/ari-v0.3.2-preview.2-DEVELOPMENT-HANDOFF.md`.
-
-Other legacy release artifacts already present in the untracked `artifacts/` tree must not be staged accidentally. The source snapshot changes above also include earlier v0.3.1 hardening work; this refinement did not add dependencies or database migrations. The release review uses pattern-based scanning, with scope and limitations recorded below.
-
-## Publication and provenance
-
-The current source changes were reconciled in a separate clone on top of `db17ef3`. The tag marks that reviewed source checkpoint. The archived APK was built from a dirty workspace, and exact correspondence to the tagged source remains unverified. All prior releases are preserved.
-
-## Release security review
-
-Gitleaks 8.30.1 reported no findings in the reconciled source snapshot, the reachable Git history, or the scannable files extracted from the APK. Android SDK tools independently confirmed the package metadata, valid signing and certificate continuity. A targeted scan of printable strings in the embedded bundle found none of the checked provider credential patterns, private-key markers or backend environment filename. These pattern checks cover detectable strings and do not establish that every binary resource or possible secret format was inspected. The report includes no customer records or sensitive deployment details.
+- In a separate clone, `npm ci`, `npm run typecheck`, `npm test -- --runInBand` (34 mobile tests in 11 suites), and `npm run test:backend` (11 tests) passed against the reconciled source.
+- The release tag identifies the reviewed source checkpoint. Exact APK-to-commit correspondence remains unverified because the archived APK came from the dirty build snapshot.
+- Publication review confirmed the APK digest, package, launcher label, version, versionCode, embedded bundle and development signing continuity with v0.3.2 Preview 2.
+- A targeted Python pattern scan covered the candidate source, reachable Git blobs and all 1,562 APK entries, including the embedded application bundle. It found no recognized credential patterns. Review of the handoff and asset names found no private reference media or sensitive configuration. Pattern coverage is limited.
+- Physical device acceptance remains pending. Live cloud processing remains unverified for this build.

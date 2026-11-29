@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
-import { colors } from '@/theme/colors';
+import { useTheme } from '@/preferences/AppearanceContext';
 import { listRecordingSessions, saveRecordingSession, updateRecordingSession } from '@/persistence/database';
 import * as FileSystem from 'expo-file-system/legacy';
 import { loadVoicePreference } from '@/onboarding/voicePreferences';
@@ -32,6 +32,8 @@ async function requestVisibleRecordingNotification() {
 }
 
 export function NativeRecordingControl({ accountId, onLevel, onSaved, visible = true }: { accountId: string; onLevel: (level: number) => void; onSaved: () => void; visible?: boolean }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [audioRoute, setAudioRoute] = useState('Checking microphone');
@@ -226,11 +228,11 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, visible = 
   </View>;
 }
 
-const styles = StyleSheet.create({
+function useStyles() { const { colors } = useTheme(); return useMemo(() => StyleSheet.create({
   wrap: { alignItems: 'center', marginTop: 8, zIndex: 10 },
   floating: { position: 'absolute', left: 14, right: 14, bottom: 20, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.goldMuted, borderRadius: 20, padding: 12 },
-  button: { backgroundColor: colors.black, borderColor: colors.goldMuted, borderWidth: 1, borderRadius: 22, minHeight: 46, paddingHorizontal: 22, justifyContent: 'center' },
+  button: { backgroundColor: colors.buttonBackground, borderColor: colors.goldBorder, borderWidth: 1, borderRadius: 22, minHeight: 46, paddingHorizontal: 22, justifyContent: 'center' },
   recording: { borderColor: '#BA4E4A' },
-  buttonText: { color: colors.cream, fontWeight: '700' },
-  note: { color: colors.muted, marginTop: 6, fontSize: 11, textAlign: 'center' },
-});
+  buttonText: { color: colors.buttonText, fontWeight: '500', textAlign: 'center' },
+  note: { color: colors.muted, marginTop: 6, fontSize: 12, lineHeight: 18, textAlign: 'center', flexShrink: 1, maxWidth: 340 },
+}), [colors]); }

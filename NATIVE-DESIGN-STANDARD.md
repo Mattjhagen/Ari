@@ -50,3 +50,10 @@ History is a full-screen native surface with a safe-area-aware header: gold back
 Conversations uses an outlined New conversation control and an elegant empty state until genuine private conversation storage exists. Do not create fake rows or nonfunctional actions. Once supported, list actual conversations chronologically with title, timestamp, chat icon and permission-checked overflow actions. Recordings must retain every existing session and metadata, expose playback/transcript/coaching/status/retry/delete, and place secondary operations in an accessible overflow menu. Activity uses a compact chronological timeline. Switching History segments pauses playback through the root lifecycle owner; it must never dispose or call methods on the hook-managed Expo Audio player. Search filters only available local data and clearly reports empty results.
 
 First-run setup saves the agent name locally after sign-in. Each Android permission has a separate explanation and opt-in action, with a skip option. Location is approximate and foreground only, and calendar is read-only. Permissions do not activate collection in the local development build. History displays an empty state until a real transcript source is available.
+
+
+### Adaptive appearance and actions
+
+Use the centralized semantic palette for Light, Dark and System modes; System is the first-run default. Settings and the appearance onboarding step show interactive preview cards. Dark uses OLED black and white; Light uses white/near-black. Keep muted-gold outlines, deeper purple accents, regular body text, and black/white outlined primary actions according to mode. Controls and status/navigation bars follow the selected theme. Outdoor contrast is optional and must preserve state labels.
+
+Today’s orb uses an adaptive-density native SVG sphere: approximately 1,200 fine gold particles at default intensity and up to 1,500 at High, with sparse purple points, perspective, depth shading and one shared subtle parent animation. Intensity and viewport constraints reduce rendering work; avoid a separate animation worklet for each particle.

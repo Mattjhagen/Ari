@@ -72,11 +72,17 @@ Cloud upload authentication and physical microphone/playback acceptance remain o
 - [ ] Private conversations are not yet implemented; do not create fake conversation history. Cross-device continuity is not implemented.
 - [ ] Investigate Android warning “Unsupported type for radius property: Null” with a device stack trace. Static source scan found no explicit null corner-radius styles; physical origin remains unresolved.
 
-## Adaptive appearance roadmap acceptance (not implemented)
+## Ari v0.3.3 adaptive appearance acceptance
 
 - [ ] Light, Dark and System (default) modes follow OS changes without restart.
 - [ ] Onboarding picker has previews and applies selection immediately; Settings exposes the same modes, optional high-contrast outdoor mode and reduced motion.
-- [ ] Theme tokens cover all screens and native status/navigation bars; WCAG AA, dynamic type, state cues and theme changes during audio sessions are verified.
+- [x] Source: Light, Dark and System (default) preferences persist; onboarding previews and Settings picker apply immediately; OS mode changes resolve through `useColorScheme`; native status/navigation bars and dialogs receive the selected appearance.
+- [x] Source tests: theme mode parsing/resolution and semantic text/button contrast are covered; theme changes do not dispose the root audio lifecycle.
+- [ ] Device: inspect all four destinations and all History sections in Light, Dark and System, including system-mode change without restart; test theme switching during recording and playback; verify daylight readability, safe areas and font scaling.
+- [x] Source/release build: version 0.3.3 / Android versionCode 12 compiled from an isolated source copy; package and development signer verified; embedded Hermes bundle present. APK archived uniquely as `artifacts/releases/ari-v0.3.3-preview.1.apk` with matching SHA-256 file.
+- [x] Design governance: all 13 approved-design-pack PNGs and its approval/provenance index reviewed; `DESIGN-SYSTEM.md` and `DESIGN-REFERENCES.md` map references to implementation phases. Reference media remain locally preserved and Git-ignored.
+- [ ] Intel remains an honest empty state. No live attributable news feed, private conversation history, real AI classification/debrief, or PTT is claimed by these visual references.
+- [ ] Device acceptance is still required; ADB had no attached device during this source/build pass. Do not treat successful compilation as physical acceptance.
 
 ## History segmented UI — v0.3.2 Preview 2
 

@@ -2,11 +2,11 @@
   "expo": {
     "name": "Ari",
     "slug": "mmg-field-dev",
-    "version": "0.3.2",
+    "version": "0.3.3",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
     "scheme": "mmgfielddev",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "plugins": [
       "expo-router",
@@ -17,12 +17,13 @@
         "image": "./assets/branding/ari/splash.png",
         "imageWidth": 160,
         "resizeMode": "contain",
-        "backgroundColor": "#050505"
+        "backgroundColor": "#F7F6F2",
+        "dark": { "backgroundColor": "#050505" }
       }]
     ],
     "android": {
       "package": "com.mmg.field.dev",
-      "versionCode": 11,
+      "versionCode": 12,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_COARSE_LOCATION",

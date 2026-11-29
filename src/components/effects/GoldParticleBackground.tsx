@@ -4,7 +4,7 @@ import Svg, { Circle } from 'react-native-svg';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 import { createParticleField, purpleParticleColor, type Particle } from '@/effects/particles';
 import { motionConfig, particleCountForIntensity, sessionGlitterPalette, sessionMotion, type IntelligenceMotionState } from '@/theme/motion';
-import { useAppearance } from '@/preferences/AppearanceContext';
+import { useAppearance, useTheme } from '@/preferences/AppearanceContext';
 import { useMotionController } from '@/motion/MotionContext';
 
 function Layer({ particles, depth, x, y, phase, energy, width, height }: { particles: Particle[]; depth: 0 | 1 | 2; x: SharedValue<number>; y: SharedValue<number>; phase: SharedValue<number>; energy: SharedValue<number>; width: number; height: number }) {
@@ -15,11 +15,12 @@ function Layer({ particles, depth, x, y, phase, energy, width, height }: { parti
 export function GoldParticleBackground({ sessionState, audioLevel = 0 }: { sessionState: IntelligenceMotionState; audioLevel?: number }) {
   const { width, height } = useWindowDimensions();
   const { preferences } = useAppearance();
+  const { colors, mode } = useTheme();
   const { active, x, y, reduced, preferenceReady } = useMotionController();
   const phase = useSharedValue(0);
   const energy = useSharedValue(0);
   const response = sessionMotion(sessionState, audioLevel);
-  const particles = useMemo(() => createParticleField(particleCountForIntensity(preferences.particleIntensity, width, height)), [height, preferences.particleIntensity, width]);
+  const particles = useMemo(() => createParticleField(particleCountForIntensity(preferences.particleIntensity, width, height), mode), [height, mode, preferences.particleIntensity, width]);
   const visibleParticles = sessionGlitterPalette(sessionState) === 'gold'
     ? particles.filter((particle) => particle.color !== purpleParticleColor)
     : particles;
@@ -39,7 +40,7 @@ export function GoldParticleBackground({ sessionState, audioLevel = 0 }: { sessi
     return () => cancelAnimation(energy);
   }, [active, energy, preferenceReady, preferences.ambientParticles, reduced, response.glitter]);
   if (!preferences.ambientParticles) return null;
-  return <View pointerEvents="none" style={styles.container}><Layer particles={visibleParticles} depth={0} x={x} y={y} phase={phase} energy={energy} width={width} height={height} /><Layer particles={visibleParticles} depth={1} x={x} y={y} phase={phase} energy={energy} width={width} height={height} /><Layer particles={visibleParticles} depth={2} x={x} y={y} phase={phase} energy={energy} width={width} height={height} /></View>;
+  return <View pointerEvents="none" style={[styles.container, { backgroundColor: colors.background }]}><Layer particles={visibleParticles} depth={0} x={x} y={y} phase={phase} energy={energy} width={width} height={height} /><Layer particles={visibleParticles} depth={1} x={x} y={y} phase={phase} energy={energy} width={width} height={height} /><Layer particles={visibleParticles} depth={2} x={x} y={y} phase={phase} energy={energy} width={width} height={height} /></View>;
 }
 
 const styles = StyleSheet.create({ container: { ...StyleSheet.absoluteFillObject, backgroundColor: '#050505' } });

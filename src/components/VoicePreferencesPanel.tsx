@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { curatedAriVoices, defaultVoicePreference, loadVoicePreference, saveVoicePreference, type VoicePreference } from '@/onboarding/voicePreferences';
 import { getVoiceCatalog, getVoicePreview } from '@/services/ariApi';
-import { colors } from '@/theme/colors';
+import { useTheme } from '@/preferences/AppearanceContext';
 import { useAudioPlayback, useAudioPlaybackOwner } from '@/audio/AudioPlaybackProvider';
 
 export function VoicePreferencesPanel({ accountId, compact = false }: { accountId: string; compact?: boolean }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [preference, setPreference] = useState<VoicePreference>(defaultVoicePreference);
   const [availability, setAvailability] = useState<Record<string, boolean>>({ 'SAz9YHcvj6GT2YYXdXww': true });
   const [message, setMessage] = useState('River is the verified development voice. Sia remains the intended production default.');
@@ -75,4 +77,4 @@ export function VoicePreferencesPanel({ accountId, compact = false }: { accountI
     <Text accessibilityLiveRegion="polite" style={styles.caption}>{message}</Text>
   </View>;
 }
-const styles = StyleSheet.create({ row: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.line }, voice: { flex: 1, paddingVertical: 10 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 8 }, name: { color: colors.cream, fontSize: 14, fontWeight: '600' }, caption: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 4 }, selected: { color: colors.gold, fontSize: 12, fontWeight: '700' }, speed: { flexDirection: 'row', alignItems: 'center', gap: 18 }, speedButton: { color: colors.gold, fontSize: 24, paddingHorizontal: 8 }, preview: { paddingVertical: 7, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.goldMuted, borderRadius: 16 }, previewText: { color: colors.gold, fontSize: 11, fontWeight: '700' } });
+function useStyles() { const { colors } = useTheme(); return useMemo(() => StyleSheet.create({ row: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.line }, voice: { flex: 1, paddingVertical: 10 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 8 }, name: { color: colors.cream, fontSize: 14, fontWeight: '500' }, caption: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 4 }, selected: { color: colors.gold, fontSize: 12, fontWeight: '600' }, speed: { flexDirection: 'row', alignItems: 'center', gap: 18 }, speedButton: { color: colors.gold, fontSize: 24, paddingHorizontal: 8 }, preview: { paddingVertical: 7, paddingHorizontal: 10, borderWidth: 1, borderColor: colors.goldMuted, backgroundColor: colors.buttonBackground, borderRadius: 16 }, previewText: { color: colors.buttonText, fontSize: 12, fontWeight: '500' } }), [colors]); }

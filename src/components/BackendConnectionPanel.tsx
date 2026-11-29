@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { useTheme } from '@/preferences/AppearanceContext';
 import { clearApiToken, hasBackendCredentials, loadApiBaseUrl, saveApiBaseUrl, saveApiToken, validateBackendSession } from '@/services/ariApi';
 
 export function BackendConnectionPanel({ accountId, onConnected }: { accountId: string; onConnected?: () => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [baseUrl, setBaseUrl] = useState('');
   const [token, setToken] = useState('');
   const [connected, setConnected] = useState(false);
@@ -46,4 +48,4 @@ export function BackendConnectionPanel({ accountId, onConnected }: { accountId: 
     <Text accessibilityLiveRegion="polite" style={styles.caption}>{message}</Text>
   </View>;
 }
-const styles = StyleSheet.create({ wrap: { gap: 10 }, caption: { color: colors.muted, fontSize: 12, lineHeight: 18 }, input: { minHeight: 48, color: colors.cream, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.black, borderRadius: 14, paddingHorizontal: 14 }, button: { minHeight: 46, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.gold, borderRadius: 22, paddingHorizontal: 16 }, disabled: { opacity: .5 }, buttonText: { color: colors.black, fontWeight: '700' }, disconnect: { minHeight: 40, alignItems: 'center', justifyContent: 'center' } });
+function useStyles() { const { colors } = useTheme(); return useMemo(() => StyleSheet.create({ wrap: { gap: 10 }, caption: { color: colors.muted, fontSize: 12, lineHeight: 18 }, input: { minHeight: 48, color: colors.cream, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.black, borderRadius: 14, paddingHorizontal: 14 }, button: { minHeight: 46, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.buttonBackground, borderColor: colors.goldBorder, borderWidth: 1, borderRadius: 22, paddingHorizontal: 16 }, disabled: { opacity: .5 }, buttonText: { color: colors.buttonText, fontWeight: '500' }, disconnect: { minHeight: 40, alignItems: 'center', justifyContent: 'center' } }), [colors]); }

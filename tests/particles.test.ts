@@ -1,5 +1,5 @@
 import { createParticleField, createSphereParticles } from '@/effects/particles';
-import { sessionGlitterPalette, sessionMotion, motionConfig } from '@/theme/motion';
+import { sessionGlitterPalette, sessionMotion, motionConfig, orbParticleCountForIntensity } from '@/theme/motion';
 
 describe('ambient particle field', () => {
   it('creates a bounded deterministic field with depth and restrained highlights', () => {
@@ -16,6 +16,22 @@ describe('ambient particle field', () => {
     expect(particles.some((particle) => particle.sphereZ > 0.7)).toBe(true);
     expect(particles.some((particle) => particle.sphereZ < -0.7)).toBe(true);
     expect(particles.every((particle) => Math.abs(particle.sphereX) <= 1 && Math.abs(particle.sphereY) <= 1 && Math.abs(particle.sphereZ) <= 1)).toBe(true);
+  });
+
+  it('scales orb density with the persistent intensity setting and stays in the visual target range', () => {
+    expect(orbParticleCountForIntensity('low')).toBeGreaterThanOrEqual(700);
+    expect(orbParticleCountForIntensity('medium')).toBe(1200);
+    expect(orbParticleCountForIntensity('high')).toBe(1500);
+    expect(orbParticleCountForIntensity('high', 320, 640)).toBeLessThan(1500);
+  });
+
+  it('uses small particles with sparse purple accents in both palettes', () => {
+    const points = createSphereParticles(1200, 'dark');
+    const accents = points.filter(point => point.color === '#A96AE8');
+    expect(accents.length).toBeGreaterThan(20);
+    expect(accents.length).toBeLessThan(60);
+    expect(Math.max(...points.map(point => point.radius))).toBeLessThan(0.6);
+    expect(createSphereParticles(1200, 'light').some(point => point.color === '#63418F')).toBe(true);
   });
 });
 
