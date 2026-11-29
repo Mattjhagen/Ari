@@ -39,7 +39,7 @@
 ## 2026-11-27
 
 - Read GOAL.md in full and reviewed all six reference repositories.
-- Confirmed `/home/matt/MMG-Field` was empty apart from GOAL.md; no existing Field template was inherited.
+- Confirmed `the Ari workspace` was empty apart from GOAL.md; no existing Field template was inherited.
 - Created the independent Expo native foundation with package `com.mmg.field.dev`.
 - Added bootstrap state rendering, SQLite migration, SecureStore session boundary, outbox model, default config, documentation and tests.
 - Fixed conditional hook ordering in `app/index.tsx`; all hooks now run before bootstrap early returns.
@@ -91,7 +91,7 @@ Phase 1.5 remains pending human tilt/reduced-motion acceptance on the supervisor
 - Added account-scoped SecureStore voice and speaking-speed preferences. The manually curated voice UI identifies River as the development-available voice and Sia as the intended production default. Settings selection works; onboarding selection, preview playback/cache, and fetching live backend availability are not yet wired.
 - Backend source includes R2 storage adapters, Gemini transcription/structured coaching with bounded HTTP 503 retries, River-capable ElevenLabs synthesis, scoped LiveKit token generation, and a persisted job record. Live R2 and LiveKit smoke checks previously passed; Gemini generation returned HTTP 503; River synthetic synthesis returned HTTP 200. The job store currently uses a local temporary directory and there is no authenticated HTTP API connecting the app’s SQLite queue to backend upload/job processing. No end-to-end recording-to-debrief completed.
 - `npm run typecheck` passed. `npm test -- --runInBand` passed: 7 suites, 14 tests. Expo Android JS bundle completed in Gradle. Release APK compiled successfully with SDK 54 / NDK 27.1.12297006 using the isolated local SDK.
-- APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`; package `com.mmg.field.dev`; version `0.2.0`; versionCode `7`; SHA-256 `fb5fdc3e8b0c2446e61b3f2b94b1668449630ec3911b05d63c17b7c4d980dc6a`.
+- APK: `android/app/build/outputs/apk/release/app-release.apk`; package `com.mmg.field.dev`; version `0.2.0`; versionCode `7`; SHA-256 `fb5fdc3e8b0c2446e61b3f2b94b1668449630ec3911b05d63c17b7c4d980dc6a`.
 - APK signature verified: Android Debug signer SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`. This is the repository’s existing development signing configuration; certificate continuity against the archived preview APK was not independently checked in this environment. No device install or physical microphone/playback test was run.
 - A source secret-pattern scan found only environment variable names, empty `.env.example` entries, and backend header/config references; no credential values were detected. `git diff --check` passed. No production service, real customer recording, or paid feature was activated.
 - GitHub checkpoint was attempted, but this managed workspace mounts `.git` read-only (Git could not create `.git/index.lock`), and the GitHub connector rejected a write because its approval policy is set to never. No remote commit or push occurred; source changes remain in the working tree.
@@ -106,12 +106,12 @@ Phase 1.5 remains pending human tilt/reduced-motion acceptance on the supervisor
 - Added authenticated Activity polling, timestamped transcript/coaching display, secure signed streaming URLs for original/debrief audio, retry and delete controls, configurable retention and storage quota checks. Added the backend-controlled voice catalog and checksum-verified R2 preview cache. Onboarding and Settings both support voice/speed preference; Sia remains intended default and River is enabled as the verified development fallback.
 - Verification (rerun after native version correction): `npm run typecheck` passed; `npm test -- --runInBand` passed 8 suites / 16 tests; `npm run test:backend` passed 7 Node tests including authenticated transport, account isolation, idempotency, checksum rejection, voice availability, 503 fallback, job recovery, and a no-fabricated-results failure case. All providers used by these automated tests were mocked; they are not live provider acceptance.
 - R510 config inspection printed only names/status and found no `ARI_API_TOKEN_SECRET`. API deployment/token issue therefore remains blocked until the operator adds a random 32+ character signing secret and writable persistent `ARI_JOB_DIRECTORY` to the protected backend environment. The latest known live Gemini result was HTTP 503; no live v0.3 transcript/coaching/debrief is claimed. Previously verified R2 and River provider results remain as recorded above.
-- v0.3.0 native build: `./gradlew --no-daemon --console=plain assembleRelease` passed on the isolated SDK/NDK. APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`, 92 MB, package `com.mmg.field.dev`, version `0.3.0`, versionCode `8`; SHA-256 `5ad0305959ec4ab31e8d78468700f5360d9eae0bba92ac57680371e89441f769`. `aapt` verified package/version and `apksigner` verified signature SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`, matching archived v0.2.0. Archived APK still hashes to `fb5fdc3e8b0c2446e61b3f2b94b1668449630ec3911b05d63c17b7c4d980dc6a`. Narrow scan of the APK for provider-key patterns found no matches. No device install was performed.
+- v0.3.0 native build: `./gradlew --no-daemon --console=plain assembleRelease` passed on the isolated SDK/NDK. APK: `android/app/build/outputs/apk/release/app-release.apk`, 92 MB, package `com.mmg.field.dev`, version `0.3.0`, versionCode `8`; SHA-256 `5ad0305959ec4ab31e8d78468700f5360d9eae0bba92ac57680371e89441f769`. `aapt` verified package/version and `apksigner` verified signature SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`, matching archived v0.2.0. Archived APK still hashes to `fb5fdc3e8b0c2446e61b3f2b94b1668449630ec3911b05d63c17b7c4d980dc6a`. Narrow scan of the APK for provider-key patterns found no matches. No device install was performed.
 - Source checkpoint: Git writes are unavailable in this managed workspace (`.git` is read-only); no commit or push was attempted for v0.3.0. No R510 service files were modified and no provider credential values were read or emitted.
 
-- APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`
+- APK: `android/app/build/outputs/apk/release/app-release.apk`
 - SHA-256: `ec61c25a8736d59f9785bc674965ca42dbb54f9514fd45c81b42af5e9c4e1ef3`
-- Build log: `/home/matt/MMG-Field-build.eCJhAA/assemble-logo.log`
+- Build log: `the Ari workspace-build.eCJhAA/assemble-logo.log`
 
 The launcher artwork update was rebuilt locally and installed over the existing Pixel 11 development app. Cold launch passed.
 
@@ -120,10 +120,10 @@ The launcher artwork update was rebuilt locally and installed over the existing 
 - R510 ARM64 build passed, including the branded native splash generated by Expo Splash Screen. Final incremental Gradle build time was 58 seconds.
 - TypeScript passed and Jest passed 10 tests across 6 suites. Android export and the embedded Hermes bundle were verified.
 - Added Expo Sensors 15.0.8, Expo Haptics 15.0.8, React Native SVG 15.12.1 and Expo Splash Screen 31.0.13.
-- APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`
+- APK: `android/app/build/outputs/apk/release/app-release.apk`
 - Package `com.mmg.field.dev`, Android version code 2, existing development signature. APK size 36,993,123 bytes. Embedded bundle 2,906,428 bytes.
 - SHA-256: `200cc8e5683f9099146434c4d1c97f8e0311404478511da4b23169e9d51f49ba`
-- Build log: `/home/matt/MMG-Field-build.eCJhAA/assemble-phase15-splash.log`
+- Build log: `the Ari workspace-build.eCJhAA/assemble-phase15-splash.log`
 - Pixel installation, frame timing, battery use, tilt and viewport acceptance remain open. Sensor input uses accelerometer tilt and acceleration. Standalone yaw tracking is outside this implementation.
 
 ## Today orb and glitter revision
@@ -131,10 +131,10 @@ The launcher artwork update was rebuilt locally and installed over the existing 
 - Centered the original particle orb in Today’s initial viewport. The ambient glitter and motion sensor are scoped to Today, with operational content below the orb.
 - Added a shared session motion profile for idle, listening, processing and speaking. Listening uses purple and gold. Speaking uses gold alone. The current build supplies idle only and does not use live audio.
 - TypeScript passed, all 12 Jest tests passed and the signed ARM64 Android build passed. The Pixel gate remains open.
-- APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`
+- APK: `android/app/build/outputs/apk/release/app-release.apk`
 - Development package: `com.mmg.field.dev`, version code 3.
 - SHA-256: `4394e4071493590ba961a8f3194896c2deb815e8430bbaa72878c02d06fd546a`
-- Build log: `/home/matt/MMG-Field-build.eCJhAA/assemble-orb-palette.log`
+- Build log: `the Ari workspace-build.eCJhAA/assemble-orb-palette.log`
 
 ## Agent setup and contextual Today cards
 
@@ -149,7 +149,7 @@ The launcher artwork update was rebuilt locally and installed over the existing 
 
 - Preserved the prior v0.3.0 APK before changing build output: [ari-v0.3.0.apk](artifacts/releases/ari-v0.3.0.apk), 96,333,960 bytes, SHA-256 `5ad0305959ec4ab31e8d78468700f5360d9eae0bba92ac57680371e89441f769`.
 - Built v0.3.1 locally with `./gradlew --no-daemon --console=plain assembleRelease` on the isolated SDK/NDK. The build passed; Android JS export also passed and produced a 4.63 MB Hermes bundle.
-- APK: `/home/matt/MMG-Field/android/app/build/outputs/apk/release/app-release.apk`; archived copy: [ari-v0.3.1.apk](artifacts/releases/ari-v0.3.1.apk), 96,340,420 bytes; SHA-256 `12e04c25f2857b00e87b6e10cebdaf247250682250ebc1d69740495410269e23`. `aapt` reports launcher label `Ari`.
+- APK: `android/app/build/outputs/apk/release/app-release.apk`; archived copy: [ari-v0.3.1.apk](artifacts/releases/ari-v0.3.1.apk), 96,340,420 bytes; SHA-256 `12e04c25f2857b00e87b6e10cebdaf247250682250ebc1d69740495410269e23`. `aapt` reports launcher label `Ari`.
 - `aapt` verifies `com.mmg.field.dev`, version `0.3.1`, versionCode `9`. Signer SHA-256 remains `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`, matching v0.3.0.
 - `npm run typecheck`: passed. `npm test -- --runInBand`: 8 suites, 16 tests passed. `npm run test:backend`: 11 tests passed.
 - Pattern-based secret review: no key-like source matches, no non-empty credential assignments, no matches in the APK JS bundle, and no matching paths across 10 reachable Git commits. This is a targeted pattern scan, not a complete secret scanner; the managed Codex Security standard scan remained at threat-model initialization over a 71,604-file inventory and did not produce a completed report. Credentials were not read from the protected environment into output.
@@ -183,8 +183,8 @@ The v0.3.1 source/build milestone is ready for supervised physical review; the c
 - Preserved root-owned centralized playback. Added regression coverage for 20 History section transitions and released-player lifecycle handling.
 - Verification: `npm run typecheck` passed; Jest 11 suites / 28 tests passed; backend Node tests 11/11 passed; isolated Android release build succeeded in 8m43s.
 - Archived `artifacts/releases/ari-v0.3.2-preview.2.apk` (95,614,296 bytes), version 0.3.2 / versionCode 11 / package `com.mmg.field.dev`; SHA-256 `47d3df0ec9e0fa50d70c20f35231242d4acc9a4e4874ebbd4a2e7f010e3d2a51`. APK signature matches preserved Preview 1. Its embedded Android bundle is present. Preview 1 checksum was reverified and its archive was not overwritten.
-- Initial physical-device visual review displayed Today, Intel, Coaching, Settings and all three History sections. Existing recordings were visible. Playback, search and stress testing remain unverified.
-- The APK was built from a dirty workspace. Exact correspondence to the reviewed source checkpoint remains unverified.
+- No device was attached; Preview 2 physical review remains required. The user reported Preview 1's earlier navigation crash symptoms appeared resolved; this does not count as Preview 2 acceptance.
+- Handoff: `DEVELOPMENT-HANDOFF-LATEST.md` and versioned copy `artifacts/releases/ari-v0.3.2-preview.2-DEVELOPMENT-HANDOFF.md`. No source commit or GitHub release was made; APK was built from a dirty workspace snapshot and cannot be associated with inspected HEAD `7ec1121d75cd2670841ef1cbcc01b54eb89c3597`.
 
 ## Ari v0.3.3 adaptive appearance and design references — 2026-11-28
 
@@ -194,5 +194,26 @@ The v0.3.1 source/build milestone is ready for supervised physical review; the c
 - Verification: `npm run typecheck` passed; Jest 11 suites / 34 tests passed; `npm run test:backend` passed 11/11; `EXPO_NO_TELEMETRY=1 npx expo export --platform android` passed (4.68 MB Hermes export); `git diff --check` passed. Targeted pattern scan of `app/`, `src/`, and `backend/` found no private-key markers, AWS access-key patterns or long literal bearer tokens. This was not a full source/history scan. ADB reported no attached device.
 - Isolated Android build passed with Expo prebuild and `./gradlew --no-daemon --console=plain assembleRelease` in a temporary source copy, using the isolated SDK at build setup. Build completed in 17m34s with package `com.mmg.field.dev`, version `0.3.3`, versionCode `12`, and an embedded `assets/index.android.bundle` (3,061,612 bytes). APK size 95,630,776 bytes; SHA-256 `6abfb8134833b4b47acf5665c5e36f5290c4e699c7014a03ec4c94a1bbc93a37`. Signer SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c` matches archived v0.3.2 Preview 2.
 - APK listing confirms `Ari` label and no reference-library media. A targeted scan of the embedded JS bundle found no Google API key, AWS access-key or private-key markers; this scan is not comprehensive.
-- Archived uniquely as `artifacts/releases/ari-v0.3.3-preview.1.apk`; its `.sha256` verifies, and the versioned sanitized handoff is `artifacts/releases/ari-v0.3.3-preview.1-DEVELOPMENT-HANDOFF.md`. `DEVELOPMENT-HANDOFF-LATEST.md` contains the full current report. Prior APK archives were not overwritten. The APK was compiled from an isolated copy of a dirty worktree; no exact Git-commit correspondence is asserted. No device install occurred during the original build review.
+- Archived uniquely as `artifacts/releases/ari-v0.3.3-preview.1.apk`; its `.sha256` verifies, and the versioned sanitized handoff is `artifacts/releases/ari-v0.3.3-preview.1-DEVELOPMENT-HANDOFF.md`. `DEVELOPMENT-HANDOFF-LATEST.md` contains the full current report. Prior APK archives were not overwritten. The APK was compiled from an isolated copy of a dirty worktree; no exact Git-commit correspondence is asserted. No GitHub writes or device install occurred.
 - This pass did not retest live cloud providers. Historical independent smoke results are described separately in the handoff; live Gemini transcription/analysis and the full native-to-cloud pipeline remain unverified. Physical theme, sunlight and particle performance acceptance remain open.
+
+## Ari v0.4.0 recording reliability source pass — 2026-11-28
+
+- Preserved `artifacts/releases/ari-v0.3.3-preview.1.apk`; its recorded SHA-256 remains `6abfb8134833b4b47acf5665c5e36f5290c4e699c7014a03ec4c94a1bbc93a37`.
+- Confirmed Expo Audio SDK 54.0.38 / `expo-audio` 1.1.1 generates Android microphone foreground-service support when `enableBackgroundRecording` is enabled: microphone service permission/type and an ongoing notification with app-open and deliberate Stop actions. The app now checkpoints rather than finalizing solely on backgrounding, and the recorder component no longer calls `stop()` from unmount cleanup against a hook-managed native object. A single recorder remains mounted by the root shell across internal navigation.
+- Added serialized start/finalize gating, explicit in-app stop confirmation, interruption-origin separation, recording duration UI, a cross-tab active-session banner, sign-out blocking during capture, and startup metadata recovery path. Added an advisory audio-route probe that does not stop a session when route enumeration fails. App config and app/package metadata now identify v0.4.0, Android versionCode 13; the development package remains `com.mmg.field.dev`.
+- Existing guardrails remain 10 minutes per capture, 14 MiB Android file ceiling, 512 MiB encrypted queue cap and 15 MiB backend upload limit. This release does not add segmented/resumable long-session upload. Expo Audio’s active capture file is plaintext in app-private cache until encrypted finalization; an interruption after file loss can recover metadata but not reconstruct missing audio. No claim of native streaming encryption is made.
+- Added keyed per-account/session operation locks around upload/acknowledged local cleanup, retry and delete to reduce duplicate or delete-vs-worker races. Added recording transition and lock regression tests. Updated architecture, roadmap, acceptance and master directive with actual capabilities and limits.
+- Verification: `npm run typecheck` passed. `npm test -- --runInBand`: 13 suites, 40 tests passed. `npm run test:backend`: 11/11 passed. `git diff --check` passed. Provider-independent backend tests cover account isolation, checksum/idempotency, fail-closed authorization, scoped tokens/rates, bounded Gemini 503 fallback, evidence validation, persistent-job recovery and no fabricated results.
+- Synthetic live provider smoke (latest execution; no customer data): ElevenLabs authenticated, verified River is available, generated 69,424 bytes of synthetic speech; R2 synthetic object upload/read-back checksum, short-lived signed read and cleanup passed; LiveKit returned HTTP 200 and the scoped token denied publishing by default. Gemini model discovery returned 49 generateContent models and selected `gemini-3.8-flash`; structured text coaching and synthetic audio transcription both timed out at 45 seconds, so Gemini processing did **not** pass. The smoke cleaned its temporary R2 test object. This is not a full mobile-to-cloud end-to-end test.
+- Repository HEAD is `7ec1121d75cd2670841ef1cbcc01b54eb89c3597` (the local `origin/main` tracking ref currently matches); the actual GitHub source history has separately advanced and diverged in Work’s clone. The worktree is dirty and `.git` is read-only here. No commit, push, tag or release was made; exact source-to-APK correspondence will not be claimed. Physical v0.3.3 acceptance remains pending; no ADB device is attached.
+- Android build uses an isolated temporary source copy, offline npm cache, existing development signing keystore, and the isolated SDK. Build outcome and artifact metadata will be appended after verification. No original `android/` directory, old release or device installation is modified.
+
+### v0.4.0 Preview 1 build evidence
+
+- The Android JS export passed and emitted a 4.69 MB Hermes bundle. Expo prebuild succeeded in `/tmp`; generated Android project targets SDK 36/NDK 27.1.12297006 and declares microphone foreground-service permissions/service. The first Gradle run was blocked by a read-only Expo state path, and the first retry exposed an in-process Kotlin compilation issue. The successful isolated retry redirected Gradle/Expo cache state to `/tmp` and completed `assembleRelease` successfully in 9m46s.
+- Archived uniquely as `artifacts/releases/ari-v0.4.0-preview.1.apk`; size 95,635,435 bytes; SHA-256 `cf7a02943ef589c8702d807d8fb569b46f9e6092cec2a1ef2fd8cd03734ae42a`. `aapt` confirms label Ari, package `com.mmg.field.dev`, version 0.4.0, versionCode 13. `apksigner` confirms certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`, matching v0.3.3 Preview 1. Embedded `assets/index.android.bundle` is present (3,066,892 bytes). Matching checksum verification passed.
+- Targeted secret-pattern checks: no matches in app/source/backend/test/docs paths, APK JS bundle or 11 reachable local commits. `gitleaks`, `trufflehog` and `detect-secrets` were unavailable; this is not an exhaustive scan. The private visual references were excluded from the isolated build and are not in the APK. No physical device is connected and no install occurred.
+- Handoff: full sanitized report in `DEVELOPMENT-HANDOFF-LATEST.md` and versioned copy at `artifacts/releases/ari-v0.4.0-preview.1-DEVELOPMENT-HANDOFF.md`. The APK was built from a dirty worktree snapshot; exact source-to-APK commit correspondence is not verified. Local HEAD/tracking ref is `7ec1121d75cd2670841ef1cbcc01b54eb89c3597`; read-only `ls-remote` observed GitHub `main` at `61faabf7e3c000b003b7333d801f65ad16b0aaf3`. Source changes require reconciliation/checkpoint with Work; this environment cannot write `.git`. No GitHub release was published.
+
+- v0.4.0 Preview 1 device evidence: operator confirmed screen-off recording; screenshot confirmed an ongoing recording notification. Full physical acceptance and Gemini generation remain pending. Exact dirty-build correspondence to the source checkpoint is unverified.

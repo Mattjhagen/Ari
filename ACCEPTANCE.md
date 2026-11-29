@@ -56,6 +56,28 @@ Android version code 2 is built and its development signature and native splash 
 
 Cloud upload authentication and physical microphone/playback acceptance remain outstanding for this source pass.
 
+## v0.4.0 recording reliability and Conversation Intelligence
+
+### Source evidence in this worktree
+
+- [x] Expo Audio SDK 54 is configured for background recording. Its Android dependency declares microphone foreground-service type and offers an ongoing notification with open-app and Stop actions; iOS `audio` background mode is configured by the plugin.
+- [x] AppState backgrounding writes a session metadata checkpoint and does not issue `recorder.stop()`.
+- [x] Recording command gate rejects duplicate starts/stops; in-app user stop flows through explicit confirmation. Audio ownership remains exclusive through finalization.
+- [x] Root app keeps the recorder control mounted across the four in-app destinations and History surfaces. Sign-out is blocked while capture is active.
+- [x] Recording uses the bounded 10-minute maximum, 14 MiB Android file-size stop and 512 MiB local queue cap with reserve; these limits are intentionally not relaxed until upload segmentation exists.
+- [x] Local queue upload, retry, acknowledged-file cleanup and deletion serialize by account/recording key.
+- [ ] Android screen-off/background recording and notification Stop finalization tested on a physical device.
+- [ ] iOS lock/background capture and interruption behavior tested on a signed device.
+- [ ] Incoming call, audio focus interruption, Bluetooth input change, low storage, process death, notification denial and active recording through theme changes physically validated.
+- [ ] Long-session segmenting/resumable transfer validated end-to-end; current 10-minute/14 MiB bound remains.
+- [ ] Callable Gemini model and actual synthetic audio transcription/structured coaching verified; no live result is assumed from mocks or model discovery.
+- [ ] Transcript-grounded titles, outcome/training classification and timestamped coaching evidence validated against a real synthetic recording.
+- [ ] Spoken coaching sequence interleaves provider narration and verified original ranges without overlapping or stale player access.
+
+### Known limits
+
+Expo Audio SDK 54 records the live file to its app-private cache directory; this version's `RecordingOptions` does not expose the newer document-directory option. A crash-safe move to durable app-files storage needs a tested native/config-plugin solution. The Expo service notification currently says “Recording audio” and “Tap to return to app,” without Ari branding or elapsed duration. The OS Stop action directly ends native capture; app metadata finalization/re-encryption is completed when JavaScript observes the stopped state or next-start recovery runs. None of these behaviors has physical v0.4.0 acceptance yet.
+
 ## P0 Expo Audio lifecycle and approved navigation
 
 - [x] One root-scoped `useAudioPlayer` owns native player lifetime; feature components request playback with scoped owners.
@@ -94,7 +116,6 @@ Cloud upload authentication and physical microphone/playback acceptance remain o
 - [x] Recordings preserve session rows and metadata, use chronological ordering, retain playback/transcript/coaching/status, and expose retry/delete through an overflow action.
 - [x] Activity uses the existing account-scoped event rows in chronological order; search filters saved activity and recordings locally.
 - [x] Switching History tabs pauses through the central player lifecycle owner; no tab owns or releases the native player.
-- [x] Initial device visual review displayed Today, Intel, Coaching, Settings, Conversations, Recordings and Activity. Existing recordings were visible.
 - [ ] Device acceptance: visual review of safe area, pill spacing, contrast, touch targets, and smooth transitions.
 - [ ] Device acceptance: repeat History segment changes 20 times, including switching during recording playback and voice preview; confirm no overlap, stale audio or released shared-object exception.
 - [ ] Device acceptance: verify scroll position independently persists across section switching and saved user data remains unchanged.
@@ -126,6 +147,20 @@ Cloud upload authentication and physical microphone/playback acceptance remain o
 - [ ] No customer audio, paid service or live processing. These require separate approval and compliance review.
 
 The source/build milestone is ready for physical review but **the v0.3.1 cloud acceptance gate is not met**. Do not proceed to v0.4 implementation until provider/backend and physical acceptance gates are resolved.
+
+## Ari v0.4.0 Preview 1 — recording reliability source/build gate
+
+- [x] Source: root recorder retained across internal tabs; AppState backgrounding checkpoints session metadata without intentionally stopping capture.
+- [x] Source: explicit synthetic role-play consent, Android notification permission education, deliberate in-app stop confirmation, duplicate start/stop gate, 10-minute/14 MiB capture bounds and cross-tab active session indicator.
+- [x] Source: interruption/status recovery path and per-account operation serialization for upload, retry and delete; regression tests cover state gate, lock behavior and cross-account separation.
+- [x] Generated Android manifest has microphone foreground-service permissions and service type from Expo Audio SDK 54; app-private audio still requires post-capture encryption.
+- [x] TypeScript passed; Jest 13 suites / 40 tests passed; backend tests 11/11 passed; Android Hermes export, isolated prebuild and Gradle release compilation passed.
+- [x] v0.4.0 Preview 1 APK is archived uniquely as `artifacts/releases/ari-v0.4.0-preview.1.apk`, versionCode 13; checksum, package, label, embedded bundle and signer continuity are recorded in its handoff.
+- [ ] Physical device: verify locked-screen and background capture, notification open/Stop action, interruptions, route changes, recovery, consent, meter/orb response, in-app stop, no overlapping sessions and retained data.
+- [ ] Physical device: test all four tabs and segmented History during capture/playback; test no network, theme switching, playback and saved recordings without crash or data loss.
+- [ ] Gemini live structured output and synthetic audio transcription: model discovery passed, but selected model generation timed out; no transcription/coaching pipeline acceptance.
+- [ ] End-to-end native capture → authenticated upload → verified R2 → real Gemini intelligence → River debrief → secure playback remains unverified. No backend service was deployed or externally exposed.
+- [ ] Physical acceptance has not been performed; no ADB device was attached. v0.3.3 physical appearance acceptance remains pending independently.
 
 ## Ari v0.3.0 cloud intelligence acceptance
 

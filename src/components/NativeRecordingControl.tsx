@@ -7,8 +7,12 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { loadVoicePreference } from '@/onboarding/voicePreferences';
 import { assertLocalQueueCapacity, deleteQueuedAudio, storeEncryptedRecording } from '@/services/secureAudioQueue';
 import { audioSessionController } from '@/audio/sessionController';
+import { RecordingStateGate, type RecordingStopOrigin } from '@/audio/recordingState';
 
+// Keep aligned with backend ARI_MAX_RECORDING_DURATION_MINUTES and the bounded
+// single-request upload limit. Long-session chunking is a separate milestone.
 const MAX_RECORDING_DURATION_MS = 10 * 60_000;
+const MAX_RECORDING_FILE_BYTES = 14 * 1024 * 1024;
 const ROUTE_POLL_MS = 1_500;
 
 async function requestVisibleRecordingNotification() {
@@ -31,7 +35,7 @@ async function requestVisibleRecordingNotification() {
   if (result !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow Ari notifications to start a visible, background-capable recording.');
 }
 
-export function NativeRecordingControl({ accountId, onLevel, onSaved, visible = true }: { accountId: string; onLevel: (level: number) => void; onSaved: () => void; visible?: boolean }) {
+export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordingChange, onDurationChange, visible = true }: { accountId: string; onLevel: (level: number) => void; onSaved: () => void; onRecordingChange?: (recording: boolean) => void; onDurationChange?: (durationMs: number) => void; visible?: boolean }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [recording, setRecording] = useState(false);
@@ -44,7 +48,8 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, visible = 
   const recordingRef = useRef(false);
   const observedRecording = useRef(false);
   const finalizing = useRef(false);
-  const stopRef = useRef<(interrupted?: boolean, note?: string) => Promise<void>>(async () => {});
+  const commandGate = useRef(new RecordingStateGate());
+  const stopRef = useRef<(interrupted?: boolean, note?: string, origin?: RecordingStopOrigin) => Promise<void>>(async () => {});
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
   const recorderState = useAudioRecorderState(recorder, 250);
   audioRouteRef.current = audioRoute;
@@ -55,8 +60,13 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, visible = 
     onLevel(Math.max(0, Math.min(1, (db + 60) / 60)));
   }, [recorderState.metering, onLevel]);
 
-  const stop = useCallback(async (interrupted = false, note?: string) => {
-    if (finalizing.current || (!recordingRef.current && !recorder.isRecording)) return;
+  useEffect(() => {
+    onDurationChange?.(recording ? Math.max(recorderState.durationMillis ?? 0, Date.now() - startedAt.current) : 0);
+  }, [onDurationChange, recorderState.durationMillis, recording]);
+
+  const stop = useCallback(async (interrupted = false, note?: string, requestedOrigin?: RecordingStopOrigin) => {
+    const origin = requestedOrigin ?? (interrupted ? 'system-interruption' : undefined);
+    if (finalizing.current || (!recordingRef.current && !recorder.isRecording) || !origin || !commandGate.current.beginStop(origin)) return;
     finalizing.current = true;
     recordingRef.current = false;
     try {
@@ -102,14 +112,17 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, visible = 
       if (id) audioSessionController.release(id);
       recordingId.current = null;
       finalizing.current = false;
+      commandGate.current.finishStop();
       recordingRef.current = false;
       observedRecording.current = false;
       setRecording(false);
+      onRecordingChange?.(false);
+      onDurationChange?.(0);
       onLevel(0);
       setAudioRoute('Microphone idle');
       void setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false, shouldPlayInBackground: false, playsInSilentMode: true });
     }
-  }, [accountId, audioRoute, onLevel, onSaved, recorder, recorderState.durationMillis, recorderState.url]);
+  }, [accountId, audioRoute, onDurationChange, onLevel, onRecordingChange, onSaved, recorder, recorderState.durationMillis, recorderState.url]);
 
   stopRef.current = stop;
 
@@ -138,7 +151,8 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, visible = 
         const session = recordingId.current;
         if (session) void updateRecordingSession(session, accountId, { audioRoute: route }).catch(() => {});
       } catch {
-        if (recordingRef.current) void stopRef.current(true, 'Ari lost access to the active microphone route; capture was stopped for safety.');
+        // Input enumeration is advisory and may be unsupported by a device or
+        // audio route. The recorder's interruption state owns stop decisions.
       } finally { checking = false; }
     };
     void pollRoute();
@@ -148,7 +162,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, visible = 
 
   useEffect(() => {
     if (recording && (recorderState.durationMillis ?? 0) >= MAX_RECORDING_DURATION_MS) {
-      void stopRef.current(false, 'Ari ended this recording at its 10-minute local safety limit.');
+      void stopRef.current(false, 'Ari ended this recording at its 10-minute local safety limit.', 'duration-limit');
     }
   }, [recording, recorderState.durationMillis]);
 
@@ -169,11 +183,24 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, visible = 
     });
     return () => {
       sub.remove();
-      if (recordingRef.current) void stopRef.current(true, 'Ari closed while a recording was active; it was finalized for recovery.');
+      // useAudioRecorder owns the native shared object and releases it during
+      // hook teardown. Calling recorder.stop() here can race that release.
+      // Persist the last known file reference; startup recovery will finalize
+      // and encrypt it after an unexpected screen/process teardown.
+      const id = recordingId.current;
+      if (recordingRef.current && id) {
+        void updateRecordingSession(id, accountId, {
+          durationMs: Math.max(0, Date.now() - startedAt.current),
+          localUri: currentUri.current,
+          processingState: 'interrupted',
+          lastError: 'Recording ownership ended unexpectedly. Ari will recover the local audio at next startup when possible.',
+        }).catch(() => {});
+      }
     };
   }, [accountId, recorder]);
 
   async function start() {
+    if (!commandGate.current.beginStart() || recordingRef.current || finalizing.current) return;
     setError(null);
     let acquiredId: string | undefined;
     try {
@@ -186,16 +213,19 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, visible = 
       audioSessionController.acquire({ owner: 'sales-recording', accountId, sessionId: id });
       acquiredId = id;
       await setAudioModeAsync({ allowsRecording: true, allowsBackgroundRecording: true, shouldPlayInBackground: true, playsInSilentMode: true, interruptionMode: 'doNotMix' });
-      await recorder.prepareToRecordAsync();
+      await recorder.prepareToRecordAsync({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true, android: { ...RecordingPresets.HIGH_QUALITY.android, maxFileSize: MAX_RECORDING_FILE_BYTES } });
       const startTime = Date.now();
       await saveRecordingSession({ id, accountId, createdAt: new Date(startTime).toISOString(), durationMs: 0, localUri: recorder.uri ?? undefined, uploadState: 'recording', processingState: 'recording', attempts: 0, audioScope: 'synthetic', audioRoute: undefined });
       recordingId.current = id;
       startedAt.current = startTime;
       recordingRef.current = true;
       recorder.record();
+      commandGate.current.markRecording();
       setRecording(true);
+      onRecordingChange?.(true);
       setAudioRoute('Microphone active');
     } catch (cause) {
+      commandGate.current.failStart();
       recordingRef.current = false;
       setError(cause instanceof Error ? cause.message : 'Recording could not start.');
       if (acquiredId) {
@@ -210,7 +240,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, visible = 
   function askToStop() {
     Alert.alert('End this recording?', 'Ari will finalize and encrypt the audio. It will remain local until an explicitly authorized synthetic upload is available.', [
       { text: 'Keep recording', style: 'cancel' },
-      { text: 'End and save', style: 'destructive', onPress: () => { void stopRef.current(false); } },
+      { text: 'End and save', style: 'destructive', onPress: () => { void stopRef.current(false, undefined, 'confirmed-user'); } },
     ], { cancelable: true });
   }
 

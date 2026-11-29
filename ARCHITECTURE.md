@@ -27,7 +27,7 @@ Every state has visible UI. Remote config is advisory and cannot grant permissio
 
 ## Local data
 
-SQLite stores migrations, profile cache, config cache, work sessions, activity events and outbox entries. Session material is kept in SecureStore under an account-specific key. Audio files and future native artifacts are intentionally not part of Phase 1.
+SQLite stores migrations, profile/config cache, work sessions, activity events, outbox entries and account-scoped recording metadata. Session material and per-account AES keys are stored in SecureStore. Finalized audio is encrypted and verified before entering the durable local upload queue. Expo Audio SDK 54 captures to its app-private cache path while recording; the configured local queue is bounded at 512 MiB with a 32 MiB reserve. The active capture is therefore plaintext within private app storage until finalization, and an OS cache eviction during an unexpected process death remains a recovery limitation.
 
 ## Reference-informed decisions
 
@@ -56,7 +56,17 @@ The root `AudioPlaybackProvider` is the sole owner of one Expo Audio hook-manage
 
 ## Adaptive appearance direction
 
-The current appearance implementation only persists particle, motion, haptic and Today-card preferences; it does not yet implement Light/Dark/System themes. The approved design calls for a centralized semantic-token theme provider with Light, Dark and System (default), live OS preference updates, immediate onboarding previews, Settings controls, optional outdoor contrast and reduced motion. Theme colors must meet WCAG AA text contrast, preserve dynamic type, adapt particles and avoid color-only status cues. Switching themes must not remount or interrupt the active recorder or root-owned audio player. This is roadmap scope after the P0 lifecycle acceptance.
+Light, Dark and System appearance is implemented in `AppearanceProvider` with validated SecureStore preferences, live `useColorScheme` updates, semantic tokens, native status/navigation bar updates, onboarding previews, outdoor contrast and reduced motion. Source tests cover token contrast and preference handling. Screen-by-screen accessibility, sunlight and active-audio acceptance remain device gates; the appearance provider must not own or remount native recorder/player objects.
+
+## Recording ownership and background capture
+
+The Today route keeps one hook-managed Expo Audio recorder mounted across Ari's internal tabs. The synthetic recording boundary requires explicit role-play consent and microphone authorization. `audioSessionController` grants exclusive microphone ownership; `RecordingStateGate` serializes starts/finalization; user stop is only called after the confirmation dialog, while OS interruption and bounded-duration finalization are explicit system paths. AppState backgrounding writes a metadata checkpoint and does not request recorder stop.
+
+Expo Audio SDK 54's config plugin enables background recording, declares Android microphone foreground-service permissions, and merges the native `AudioRecordingService`. That dependency service exposes an ongoing notification that opens Ari and has a deliberate Stop action; notification text is currently generic and does not show Ari's elapsed duration. Android, iOS interruption, route switching, calls, screen-off, notification action and process-recovery behavior still require physical verification. iOS plist background audio is configured by the same plugin, but its acceptance remains deferred. Force-stop/OS process termination cannot be promised to continue capturing; recovery only succeeds if the native recording file and checkpoint survive.
+
+The current recording bound remains 10 minutes with a 14 MiB Android file-size cap aligned below the backend's default 15 MiB single-request limit. Longer calls require a coordinated bounded segment/resumable-upload contract and server-side matching limits; simply raising the duration would break the upload bound.
+
+Upload, retry, retryable local deletion and acknowledged-file cleanup operations now serialize per account/recording key to avoid deletion-versus-upload races within the mobile process. This is an in-process coordination guarantee; server job ownership and cancellation remain authoritative for cloud operations.
 
 ## Shared intelligence engine
 

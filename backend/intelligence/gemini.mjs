@@ -1,5 +1,6 @@
 const extractText = (body) => body.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('') ?? '';
 const KNOWN_UNAVAILABLE_MODELS = new Set(['gemini-2.5-flash', 'gemini-2.0-flash']);
+const safeProviderMessage = value => String(value ?? '').replace(/AIza[0-9A-Za-z_-]{20,}/g, '[redacted]').replace(/Bearer\s+\S+/gi, 'Bearer [redacted]').replace(/https?:\/\/\S+/g, '[provider endpoint]').replace(/[A-Za-z0-9_-]{28,}/g, '[redacted]').replace(/[\r\n\t]+/g, ' ').slice(0, 220);
 export class GeminiAdapter {
   constructor(apiKey, model, request = fetch, fallbackModels = [], sleep = ms => new Promise(resolve => setTimeout(resolve, ms))) {
     this.apiKey = apiKey; this.model = model; this.request = request; this.sleep = sleep;
@@ -46,8 +47,11 @@ export class GeminiAdapter {
         try {
           const response = await this.request(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': this.apiKey }, body: JSON.stringify({ contents: [{ parts }], generationConfig: json ? { responseMimeType: 'application/json' } : undefined }) });
           if (!response.ok) {
-            const error = new Error(`Gemini request failed (${response.status}).`);
+            const body = await response.json().catch(() => null);
+            const detail = safeProviderMessage(body?.error?.message);
+            const error = new Error(`Gemini request failed (${response.status})${detail ? `: ${detail}` : '.'}`);
             error.status = response.status;
+            error.model = model;
             throw error;
           }
           const text = extractText(await response.json());

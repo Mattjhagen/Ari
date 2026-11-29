@@ -1,6 +1,6 @@
 # Ari product roadmap
 
-This is the approved product direction. Only v0.3.1 security and cloud integration hardening is active. Later phases are roadmap scope and must not begin before their gates.
+This is the approved product direction. The current development objective is v0.4.0 recording reliability and Conversation Intelligence foundations. v0.3.3 physical appearance acceptance remains pending. No real customer processing, production service activation or paid provider usage is authorized.
 
 ## Phase 1 — v0.3.1 security and cloud integration hardening (active)
 
@@ -33,7 +33,7 @@ Primary navigation is Today, Intel, Coaching and Settings. The Today clock opens
 - Activity: recent work events, follow-ups, completed tasks, reminders and relevant history.
 - Keep private conversation history and employer-authorized recordings strictly separated in authorization, storage, display and retention. Long-term personal memory is a separate user-controlled system, interoperable only through explicit authorized context. Cross-device continuity requires authenticated identity and a secure sync backend; local persistence alone does not provide it.
 
-## Phase 2 — v0.4.0 premium native experience
+## Phase 2 — v0.4.0 recording reliability and conversation intelligence (active)
 
 - **v0.3.3 adaptive appearance:** Light, Dark and System (default) follow OS changes without restart. Onboarding includes interactive previews with immediate application; Settings exposes all modes, optional high-contrast outdoor mode and reduced motion. Persist locally; later sync authenticated preferences. Central semantic tokens apply across all app surfaces, status/navigation bars and controls. Dark retains OLED black/white/muted gold/amethyst; Light uses soft white/near-black/darker gold/deeper purple. Adapt particle contrast; meet WCAG AA, dynamic type and non-color-only state. Switching theme must not remount recording or playback owners. Release acceptance includes every primary destination and History section in all modes.
 - OLED black, white, graphite, restrained gold and amethyst; elegant type, negative space, outlined rounded controls, native transitions, subtle haptics and original orb treatments. Keep standard buttons black/white with thin gold outline; use the animated black circular orb for significant interactions; avoid large solid yellow buttons.
@@ -42,6 +42,16 @@ Primary navigation is Today, Intel, Coaching and Settings. The Today clock opens
 - Implement Android microphone foreground service and iOS background-audio architecture. Recording should survive lock/background/app switching/offline use where OS support permits; retain visible system/app indicators and handle calls/audio focus, Bluetooth routing, storage pressure, process death and connectivity. Do not promise recovery after force-stop or OS termination.
 - A deliberate start tap may begin only authorized recording. Ordinary taps must not stop it; use hold-to-stop or confirmation and a persistent Android notification with an explicit end action. Physically test screen-off recording.
 - Use provider-independent MMG authentication. SSO vendor is unknown; do not assume one or collect production employee credentials through development forms.
+
+### v0.4.0 execution and acceptance detail
+
+- Expo Audio SDK 54 config enables Android microphone foreground service and iOS audio background mode. The Android notification currently opens Ari and offers Stop; its text is still generic and has no elapsed-time counter. Verify native behavior on device before release.
+- Preserve app-scoped recorder ownership across internal tabs and theme changes. In-app stop requires explicit confirmation; duplicate start/finalize operations are serialized. AppState backgrounding saves a metadata checkpoint and does not call stop.
+- Keep the current 10-minute and 14 MiB bounds aligned with the API's 15 MiB default. Android capture currently writes under Expo Audio's cache path, so durable app-files storage and longer-session chunk/resume semantics remain explicit gaps. Do not raise one limit without designing the matching others.
+- Serialize local upload/retry/delete/ack cleanup for each account and recording. Test cancellation, checksum, server acknowledgement and account isolation; keep the encrypted original until verification.
+- Add actual provider-backed transcription and typed, timestamp-validated classifications/training moments/coaching. Leave transcript/title/coaching absent when provider calls fail; never replace errors with sample results.
+- Sequence coaching narration and original-audio ranges under one playback owner. Confirm all ranges are within the persisted recording duration.
+- Preview 1 target requires version 0.4.0 / Android versionCode 13, a unique non-overwriting APK archive, checksum, sanitized version-specific handoff, full automated checks and actual build metadata. Do not claim physical acceptance until the approved device checklist is executed.
 
 ## Phase 3 — v0.5.0 personal intelligence
 

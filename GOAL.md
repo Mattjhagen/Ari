@@ -1380,3 +1380,27 @@ Keep private conversation history and employer-authorized recordings separate ac
 ### Adaptive appearance
 
 The permanent appearance requirement is Light, Dark and System modes, with System as the default and live response to OS appearance changes. Onboarding will offer a dedicated mode picker with interactive previews and immediate application. Settings will expose the same modes, optional high-contrast outdoor mode and reduced motion. Persist choices locally and later sync through authenticated user preferences. A centralized semantic token provider must cover all screens, overlays, status/navigation bars, recording and PTT surfaces, onboarding, notifications where supported, and loading/empty/error states. Dark uses OLED black, white, muted gold and amethyst; Light uses soft white, near-black text, darker gold and deeper purple. Adapt particles for contrast. Meet WCAG AA text contrast, support font scaling, avoid clipped content, and do not convey state by color alone. Theme changes must preserve active recording and playback ownership. Implement these requirements in v0.3.3 as an application-wide adaptive appearance layer. Keep the root audio playback provider and recorder mounted during preference changes. Verify theme persistence, appearance updates, accessibility contrast and all navigation/history surfaces before release; physical visual acceptance remains required.
+
+## Ari v0.4.0 — recording reliability and Conversation Intelligence
+
+This is the current development milestone. Preserve all archived releases, local recordings, application data, package identity `com.mmg.field.dev`, signing continuity and adaptive appearance. The v0.3.3 physical-device appearance gate remains pending.
+
+### Native capture
+
+- Retain one hook-managed Expo Audio recorder across internal tabs, History, appearance and orientation changes. Android uses the Expo Audio microphone foreground service with a persistent notification and explicit open-app/Stop actions; iOS uses its configured background-audio capability. Do not claim physical background recording until verified on actual devices.
+- Capture starts only after clear synthetic role-play consent and microphone authorization. Maintain exclusive microphone ownership, serialize start/stop/finalization, and require a deliberate confirmed in-app stop. Backgrounding checkpoints metadata but does not stop capture. OS interruptions, route changes and notification stop must be recoverable when the app-private recording file survives.
+- Keep a clear recording indicator and elapsed duration in Ari while active. Preserve native system indicators. Never bypass privacy controls or promise capture after force-stop/OS process termination.
+- Bound storage and duration. Current limits are 10 minutes, Android file cap 14 MiB, local encrypted queue cap 512 MiB with reserve, and backend single-upload default 15 MiB. Do not relax one independently. Longer sessions require bounded recording segments or resumable transfer with matching backend limits, integrity, idempotency and persistence contracts.
+- Encrypt and verify local audio before queueing. Keep metadata after recoverable interruptions. Remove local encrypted data only after server-confirmed checksum verification. Never silently discard failed/unuploaded audio or upload plaintext after encryption failure.
+
+### Conversation Intelligence foundations
+
+- Review current R2, Gemini and ElevenLabs availability using synthetic fixtures and approved free-tier limits. Keep credentials on the backend and processing fail-closed. Do not activate external exposure or process real customer audio.
+- Store real provider-returned transcript segments with bounded retries and timestamp/duration validation. Keep transcript, title, outcome, training relevance, categories and coaching absent when providers fail; never fabricate output.
+- Version and validate independent outcome and training-relevance classifications. Coaching evidence must quote actual transcript text, carry confidence/uncertainty and reference valid original audio ranges. Commercial outcome alone does not establish training quality.
+- Build personalized spoken debrief sequencing with the selected narration voice and original audio snippets under the root-owned serialized playback lifecycle. Prevent overlapping/stale players and duplicate permanent audio copies.
+- Serialize upload, retry, verified local deletion, remote delete and cancellation per account/recording; preserve account isolation.
+
+### v0.4.0 acceptance and release
+
+Run source tests for recording command gating, audio ownership, local recovery, upload/delete races, provider schema validation, timestamp bounds, account isolation, authorization and provider failure. Verify TypeScript, Android export and native Android compilation with existing signing identity; increment Android versionCode to 13 and never overwrite older APKs. Archive a versioned sanitized handoff and checksum following `RELEASE-WORKFLOW.md`. Physical recording, notification, screen-off, route/interruption, navigation, theme, playback, privacy and data-preservation checks remain device-only acceptance until performed. Mocks, adapters and earlier provider smoke results do not establish current live provider success.
