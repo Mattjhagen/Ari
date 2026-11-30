@@ -2,8 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Animated, Modal, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { type TodayCardKind } from '@/preferences/AppearanceContext';
-import { colors } from '@/theme/colors';
+import { type TodayCardKind, useTheme } from '@/preferences/AppearanceContext';
 
 export const todayCardLabels: Record<TodayCardKind, string> = {
   calendar: 'Upcoming calendar event',
@@ -22,6 +21,8 @@ const examples = [
 type Card = typeof examples[number];
 
 function Notification({ card, onOpen, onDismiss }: { card: Card; onOpen: () => void; onDismiss: () => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const offset = useRef(new Animated.Value(0)).current;
   const dismissing = useRef(false);
   const gestures = useMemo(() => PanResponder.create({
@@ -57,6 +58,8 @@ function Notification({ card, onOpen, onDismiss }: { card: Card; onOpen: () => v
 }
 
 export function TodayCards({ enabled, dismissed, onDismiss }: { enabled: TodayCardKind[]; dismissed: TodayCardKind[]; onDismiss: (kind: TodayCardKind) => void }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
   const [selected, setSelected] = useState<Card | null>(null);
   const insets = useSafeAreaInsets();
   const available = examples.filter(({ id }) => enabled.includes(id) && !dismissed.includes(id));
@@ -81,7 +84,7 @@ export function TodayCards({ enabled, dismissed, onDismiss }: { enabled: TodayCa
   );
 }
 
-const styles = StyleSheet.create({
+function useStyles() { const { colors } = useTheme(); return useMemo(() => StyleSheet.create({
   region: { paddingHorizontal: 20, paddingBottom: 10, overflow: 'hidden' },
   card: { minHeight: 68, borderRadius: 16, borderColor: colors.line, borderWidth: 1, backgroundColor: colors.panel, flexDirection: 'row', alignItems: 'center' },
   content: { flex: 1, minHeight: 64, flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
@@ -93,4 +96,4 @@ const styles = StyleSheet.create({
   close: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignItems: 'center' },
   headline: { color: colors.cream, fontSize: 24, fontWeight: '600' },
   body: { color: colors.muted, fontSize: 16, lineHeight: 24 },
-});
+}), [colors]); }

@@ -3,10 +3,16 @@ import { createHash } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
 import { loadBackendConfig } from './config.mjs';
 import { createProviders } from './providers.mjs';
-import { configureJobDirectory, createUploadJob, expireOldJobs, listJobs, readJob, recoverJobs, runProcessingJob, saveJob } from './processing/jobs.mjs';
+import { configureJobDirectory, createUploadJob, deleteProcessingJob, expireOldJobs, listJobs, readJob, recoverJobs, runProcessingJob, saveJob } from './processing/jobs.mjs';
 import { verifyMobileToken } from './auth.mjs';
 import { listAriVoices } from './voice-registry.mjs';
 import { isProcessingAuthorized } from './processing/authorization.mjs';
+import { loadResearchSources } from './research/service.mjs';
+import { createResearchService } from './research/service.mjs';
+import { createConversationService } from './conversations/service.mjs';
+import { providerCapabilityReport } from './intelligence/capabilities.mjs';
+import { createFloorControl } from './connect/floor-control.mjs';
+import { createLiveKitTransport } from './connect/livekit-transport.mjs';
 
 const DEFAULT_MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const idSafe = value => /^[A-Za-z0-9_-]{1,128}$/.test(value ?? '');
@@ -27,13 +33,29 @@ async function readAudio(request, maxBytes) {
   return Buffer.concat(chunks, length);
 }
 
+async function readJson(request, maxBytes = 32 * 1024) {
+  const chunks = []; let length = 0;
+  for await (const chunk of request) {
+    length += chunk.length;
+    if (length > maxBytes) throw Object.assign(new Error('Request exceeds the size limit.'), { status: 413 });
+    chunks.push(chunk);
+  }
+  try {
+    const value = JSON.parse(Buffer.concat(chunks, length).toString('utf8'));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('JSON body must be an object.');
+    return value;
+  } catch { throw Object.assign(new Error('Request JSON is invalid.'), { status: 400 }); }
+}
+
 function publicJob(job, debriefUrl) {
   return {
     id: job.id, state: job.state, createdAt: job.createdAt, updatedAt: job.updatedAt,
     durationMs: job.durationMs, upload: job.audio ? { state: 'verified', checksum: job.audio.checksum, bytes: job.audio.bytes } : { state: job.state === 'uploading' ? 'uploading' : 'pending' },
     attempts: job.attempts, transcript: job.transcript?.text, transcriptSegments: job.transcript?.segments, coaching: job.coaching,
+    title: job.title, outcome: job.outcome, trainingRelevance: job.trainingRelevance, categories: job.categories, language: job.transcript?.language,
+    transcriptionProvenance: job.transcriptionProvenance, analysisProvenance: job.analysisProvenance, speechState: job.speechState,
     debrief: job.debrief ? { url: debriefUrl, checksum: job.debrief.checksum, bytes: job.debrief.bytes } : undefined,
-    error: job.state === 'retryable_error' ? job.lastError : undefined,
+    error: ['retryable_error', 'speech_retryable'].includes(job.state) ? job.lastError : undefined,
   };
 }
 
@@ -58,7 +80,7 @@ function createAccountRateLimiter(config, now = () => Date.now()) {
   };
 }
 
-export function createAriApi({ config, providers, schedule }) {
+export function createAriApi({ config, providers, schedule, research, conversations, connect }) {
   if (!config.apiTokenSecret || config.apiTokenSecret.length < 32) throw new Error('ARI_API_TOKEN_SECRET must be configured with at least 32 characters before starting the API.');
   if (config.jobDirectory) configureJobDirectory(config.jobDirectory);
   const scheduleJob = schedule ?? (id => setTimeout(() => void runProcessingJob(id, { providers, config }).catch(() => {}), 0));
@@ -79,13 +101,118 @@ export function createAriApi({ config, providers, schedule }) {
       if (listHas(config.revokedTokenIds, identity.tokenId)) return send(response, 401, { error: 'Authentication required.' }, { 'www-authenticate': 'Bearer' });
       const isUpload = request.method === 'POST' && url.pathname === '/v1/recordings';
       if (!allowRequest(identity.accountId, isUpload)) return send(response, 429, { error: 'Account request limit reached. Retry later.' }, { 'retry-after': isUpload ? '60' : '10' });
-      const needs = url.pathname.includes('/voices') ? 'voices:read' : request.method === 'GET' ? 'recordings:read' : 'recordings:write';
+      const isIntelRoute = url.pathname === '/v1/intel' || url.pathname.startsWith('/v1/intel/');
+      const isConversationRoute = url.pathname === '/v1/conversations' || url.pathname.startsWith('/v1/conversations/');
+      const isCapabilityRoute = url.pathname === '/v1/intelligence/capabilities';
+      const isConnectRoute = url.pathname === '/v1/connect/destinations' || url.pathname === '/v1/connect/token' || url.pathname.startsWith('/v1/connect/floor/');
+      const needs = isConnectRoute ? request.method === 'POST' && (url.pathname.endsWith('/request') || url.pathname.endsWith('/heartbeat')) ? 'connect:transmit' : 'connect:read' : isCapabilityRoute ? 'intelligence:read' : isConversationRoute ? request.method === 'GET' ? 'private:read' : 'private:write' : isIntelRoute ? request.method === 'GET' ? 'intel:read' : 'intel:write' : url.pathname.includes('/voices') ? 'voices:read' : request.method === 'GET' ? 'recordings:read' : 'recordings:write';
       if (!identity.scope.includes(needs)) return send(response, 403, { error: 'The session lacks permission for this operation.' });
 
+      if (isConnectRoute) {
+        if (!connect) return send(response, 503, { error: 'Ari Connect channels are not configured.' });
+        if (request.method === 'GET' && url.pathname === '/v1/connect/destinations') return send(response, 200, { destinations: connect.listDestinations(identity.accountId), transport: connect.transportAvailable ? 'livekit' : 'unavailable' });
+        if (request.method === 'POST' && url.pathname === '/v1/connect/token') {
+          const body = await readJson(request, 1024);
+          if (Object.keys(body).some(key => !['destinationId', 'clientId'].includes(key)) || typeof body.destinationId !== 'string') return send(response, 400, { error: 'Ari Connect token request is invalid.' });
+          return send(response, 200, await connect.roomToken(identity.accountId, body.destinationId, body.clientId));
+        }
+        const match = url.pathname.match(/^\/v1\/connect\/floor\/([^/]+)(?:\/(request|release|heartbeat))?$/);
+        if (!match) return send(response, 404, { error: 'Ari Connect route not found.' });
+        let destinationId;
+        try { destinationId = decodeURIComponent(match[1]); } catch { return send(response, 400, { error: 'Ari Connect destination is invalid.' }); }
+        const action = match[2];
+        if (request.method === 'GET' && !action) return send(response, 200, await connect.status(identity.accountId, destinationId));
+        if (request.method === 'POST' && action === 'request') {
+          const body = await readJson(request, 1024);
+          if (Object.keys(body).some(key => key !== 'clientId')) return send(response, 400, { error: 'Ari Connect request is invalid.' });
+          return send(response, 200, await connect.requestFloor(identity.accountId, destinationId, body.clientId));
+        }
+        if (request.method === 'POST' && action === 'heartbeat') {
+          const body = await readJson(request, 1024);
+          if (Object.keys(body).some(key => !['clientId', 'leaseId'].includes(key))) return send(response, 400, { error: 'Ari Connect heartbeat is invalid.' });
+          return send(response, 200, await connect.renewFloor(identity.accountId, destinationId, body.clientId, body.leaseId));
+        }
+        if (request.method === 'POST' && action === 'release') {
+          const body = await readJson(request, 1024);
+          if (Object.keys(body).some(key => key !== 'leaseId')) return send(response, 400, { error: 'Ari Connect release is invalid.' });
+          return send(response, 200, await connect.releaseFloor(identity.accountId, destinationId, body.leaseId));
+        }
+        return send(response, 404, { error: 'Ari Connect route not found.' });
+      }
+
       if (request.method === 'GET' && url.pathname === '/v1/session') return send(response, 200, { accountId: identity.accountId });
+      if (request.method === 'GET' && isCapabilityRoute) return send(response, 200, providerCapabilityReport(config));
+
+      if (isConversationRoute) {
+        if (!conversations) return send(response, 503, { error: 'Private conversation reasoning is unavailable.' });
+        if (request.method === 'GET' && url.pathname === '/v1/conversations') return send(response, 200, { conversations: await conversations.list(identity.accountId) });
+        if (request.method === 'POST' && url.pathname === '/v1/conversations') return send(response, 201, { conversation: await conversations.create(identity.accountId) });
+        const conversationMatch = url.pathname.match(/^\/v1\/conversations\/([A-Za-z0-9_-]{8,128})(?:\/(messages|retry|cancel))?$/);
+        if (!conversationMatch) return send(response, 404, { error: 'Private conversation route not found.' });
+        const [, conversationId, action] = conversationMatch;
+        if (request.method === 'GET' && !action) {
+          const conversation = await conversations.get(identity.accountId, conversationId);
+          return conversation ? send(response, 200, { conversation }) : send(response, 404, { error: 'Private conversation was not found.' });
+        }
+        if (request.method === 'PATCH' && !action) {
+          const body = await readJson(request, 2048);
+          if (Object.keys(body).some(key => !['title', 'pinned', 'archived'].includes(key)) || (body.title !== undefined && (typeof body.title !== 'string' || body.title.trim().length < 1 || body.title.length > 100)) || (body.pinned !== undefined && typeof body.pinned !== 'boolean') || (body.archived !== undefined && typeof body.archived !== 'boolean')) return send(response, 400, { error: 'Conversation changes are invalid.' });
+          const conversation = await conversations.update(identity.accountId, conversationId, body);
+          return conversation ? send(response, 200, { conversation }) : send(response, 404, { error: 'Private conversation was not found.' });
+        }
+        if (request.method === 'DELETE' && !action) return await conversations.delete(identity.accountId, conversationId) ? send(response, 200, { deleted: true }) : send(response, 404, { error: 'Private conversation was not found.' });
+        if (request.method === 'POST' && action === 'messages') {
+          const body = await readJson(request, 8192);
+          if (Object.keys(body).some(key => !['text', 'idempotencyKey', 'articleId'].includes(key)) || typeof body.text !== 'string' || !body.text.trim() || body.text.length > 4000 || typeof body.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{12,128}$/.test(body.idempotencyKey)) return send(response, 400, { error: 'Message text or idempotency key is invalid.' });
+          let context;
+          if (body.articleId !== undefined) {
+            if (!/^[a-f0-9]{64}$/.test(body.articleId) || !research) return send(response, 400, { error: 'Article context is invalid or unavailable.' });
+            const article = await research.detail(identity.accountId, body.articleId);
+            if (!article) return send(response, 404, { error: 'The referenced article is no longer available.' });
+            context = { title: article.title, publisher: article.publisher, canonicalUrl: article.canonicalUrl, publishedAt: article.publishedAt, description: article.description };
+          }
+          const conversation = await conversations.send(identity.accountId, conversationId, body.text.trim(), body.idempotencyKey, { context });
+          return send(response, 200, { conversation });
+        }
+        if (request.method === 'POST' && action === 'retry') {
+          const body = await readJson(request, 1024);
+          if (Object.keys(body).some(key => key !== 'idempotencyKey') || typeof body.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{12,128}$/.test(body.idempotencyKey)) return send(response, 400, { error: 'Retry key is invalid.' });
+          const conversation = await conversations.send(identity.accountId, conversationId, '', body.idempotencyKey, { retry: true });
+          return send(response, 200, { conversation });
+        }
+        if (request.method === 'POST' && action === 'cancel') return send(response, 200, { cancelled: await conversations.cancel(identity.accountId, conversationId) });
+        return send(response, 404, { error: 'Private conversation route not found.' });
+      }
 
       if (request.method === 'GET' && url.pathname === '/v1/voices') {
         return send(response, 200, { voices: listAriVoices(config.availableVoiceIds) });
+      }
+
+      if (isIntelRoute) {
+        if (!research) return send(response, 503, { error: 'Ari Intel research is not configured.' });
+        if (request.method === 'GET' && url.pathname === '/v1/intel/sources') return send(response, 200, { sources: research.sources });
+        if (request.method === 'GET' && url.pathname === '/v1/intel/preferences') return send(response, 200, { preferences: await research.getPreferences(identity.accountId) });
+        if (request.method === 'PUT' && url.pathname === '/v1/intel/preferences') {
+          const body = await readJson(request);
+          return send(response, 200, { preferences: await research.savePreferences(identity.accountId, body.preferences) });
+        }
+        if (request.method === 'GET' && url.pathname === '/v1/intel/feed') {
+          const category = url.searchParams.get('category') ?? 'for-you';
+          const limit = Number(url.searchParams.get('limit') ?? 30);
+          if (!Number.isInteger(limit) || limit < 1 || limit > 40) return send(response, 400, { error: 'Intel page size is invalid.' });
+          return send(response, 200, await research.list(identity.accountId, category, limit));
+        }
+        if (request.method === 'POST' && url.pathname === '/v1/intel/refresh') return send(response, 200, await research.refresh());
+        const articleMatch = url.pathname.match(/^\/v1\/intel\/articles\/([a-f0-9]{64})$/);
+        if (request.method === 'GET' && articleMatch) {
+          const article = await research.detail(identity.accountId, articleMatch[1]);
+          return article ? send(response, 200, { article }) : send(response, 404, { error: 'Article is not available in the research cache.' });
+        }
+        if (request.method === 'POST' && url.pathname === '/v1/intel/actions') {
+          const body = await readJson(request);
+          return send(response, 200, await research.applyAction(identity.accountId, body));
+        }
+        return send(response, 404, { error: 'Intel route not found.' });
       }
 
       const previewMatch = url.pathname.match(/^\/v1\/voices\/([A-Za-z0-9_-]+)\/preview$/);
@@ -153,7 +280,7 @@ export function createAriApi({ config, providers, schedule }) {
         const job = await readJob(retryMatch[1]);
         if (!job || job.accountId !== identity.accountId) return send(response, 404, { error: 'Recording was not found.' });
         if (!isProcessingAuthorized(job, config)) return send(response, 403, { error: 'Processing is disabled for this job or account.' });
-        if (!['retryable_error', 'upload_retryable'].includes(job.state)) return send(response, 409, { error: 'This recording is not waiting for retry.' });
+        if (!['retryable_error', 'upload_retryable', 'speech_retryable'].includes(job.state)) return send(response, 409, { error: 'This recording is not waiting for retry.' });
         if (job.state === 'upload_retryable') return send(response, 409, { error: 'Retry the durable mobile upload for this recording.' });
         job.state = 'queued'; await saveJob(job);
         if (!await scheduleAuthorized(job.id)) return send(response, 403, { id: job.id, state: job.state, error: 'Processing authorization changed before scheduling.' });
@@ -161,13 +288,10 @@ export function createAriApi({ config, providers, schedule }) {
       }
       const recordingMatch = url.pathname.match(/^\/v1\/recordings\/([A-Za-z0-9_-]+)(?:\/(debrief|original))?$/);
       if (request.method === 'DELETE' && recordingMatch && !recordingMatch[2]) {
-        const job = await readJob(recordingMatch[1]);
-        if (!job || job.accountId !== identity.accountId) return send(response, 404, { error: 'Recording was not found.' });
-        if (job.audio?.key) await providers.storage.remove(job.audio.key);
-        if (job.debrief?.key) await providers.storage.remove(job.debrief.key);
-        job.state = 'deleted'; job.transcript = undefined; job.coaching = undefined; job.audio = undefined; job.debrief = undefined;
-        job.deletedAt = new Date().toISOString(); await saveJob(job);
-        return send(response, 200, { id: job.id, state: job.state });
+        const result = await deleteProcessingJob(recordingMatch[1], identity.accountId, providers);
+        if (result.status === 'not_found') return send(response, 404, { error: 'Recording was not found.' });
+        if (result.status === 'retryable_error') return send(response, 503, { error: 'Cloud deletion did not finish; retry deletion to remove all stored audio.' });
+        return send(response, 200, { id: recordingMatch[1], state: result.status });
       }
       if (request.method === 'GET' && recordingMatch) {
         const [, id, asset] = recordingMatch;
@@ -203,11 +327,23 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const directoryInfo = await stat(config.jobDirectory);
   if ((directoryInfo.mode & 0o077) !== 0 || (typeof process.getuid === 'function' && directoryInfo.uid !== process.getuid())) throw new Error('ARI_JOB_DIRECTORY must be owned by the service user with owner-only access.');
   const providers = await createProviders(config);
+  const researchSources = await loadResearchSources(config.researchSourceRegistry);
+  const research = createResearchService({ directory: config.jobDirectory, sources: researchSources });
+  const conversations = createConversationService({ directory: `${config.jobDirectory}/private-conversations`, tokenSecret: config.apiTokenSecret, reasoningProvider: providers.chat });
+  const livekit = createLiveKitTransport(config);
+  const connect = createFloorControl({
+    directory: `${config.jobDirectory}/connect`, memberships: config.connectMembershipsByAccount,
+    authorizePublish: detail => livekit.setMicrophonePermission({ ...detail, enabled: true }),
+    revokePublish: detail => livekit.setMicrophonePermission({ ...detail, enabled: false }),
+    transport: livekit,
+  });
+  connect.transportAvailable = livekit.enabled;
   await providers.storage.verifyBucket();
-  const server = createAriApi({ config, providers });
+  const server = createAriApi({ config, providers, research, conversations, connect });
   await new Promise((resolve) => server.listen(config.apiPort, config.apiBindAddress, resolve));
   await expireOldJobs({ providers, retentionDays: config.retentionDays }).catch(() => {});
   await recoverJobs(id => setTimeout(() => void runProcessingJob(id, { providers, config }).catch(() => {}), 0), config);
   setInterval(() => void expireOldJobs({ providers, retentionDays: config.retentionDays }).catch(() => {}), 6 * 60 * 60 * 1000).unref();
+  if (livekit.enabled) setInterval(() => void connect.releaseExpired().catch(() => {}), 2_000).unref();
   process.stdout.write(`Ari API listening on loopback port ${config.apiPort}.\n`);
 }

@@ -4,11 +4,18 @@ export const motionConfig = {
   maxParallax: 14,
   particleCount: 42,
   maxParticleCount: 64,
-  orbParticleCount: 72,
+  orbParticleCount: 1200,
+  maxOrbParticleCount: 1500,
   ambientCycleMs: 18000,
 };
 
 export type ParticleIntensity = 'low' | 'medium' | 'high';
+
+export function orbParticleCountForIntensity(intensity: ParticleIntensity, width = 390, height = 844) {
+  const target = intensity === 'low' ? 850 : intensity === 'high' ? motionConfig.maxOrbParticleCount : motionConfig.orbParticleCount;
+  const areaScale = Math.max(0.72, Math.min(1, Math.sqrt((width * height) / (390 * 844))));
+  return Math.max(700, Math.round(target * areaScale));
+}
 
 export function particleCountForIntensity(intensity: ParticleIntensity, width = 390, height = 844) {
   const multiplier = intensity === 'low' ? 0.62 : intensity === 'high' ? 1.45 : 1;

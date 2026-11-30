@@ -1,0 +1,35 @@
+[
+  {
+    "id": "techcrunch-main",
+    "publisher": "TechCrunch",
+    "feedUrl": "https://techcrunch.com/feed/",
+    "allowedHosts": ["techcrunch.com"],
+    "imagePolicy": "disabled",
+    "imageHosts": [],
+    "openGraphImagesAllowed": false,
+    "topics": ["technology", "business"],
+    "categories": ["technology", "business"]
+  },
+  {
+    "id": "broadband-breakfast-main",
+    "publisher": "Broadband Breakfast",
+    "feedUrl": "https://broadbandbreakfast.com/feed/",
+    "allowedHosts": ["broadbandbreakfast.com"],
+    "imagePolicy": "disabled",
+    "imageHosts": [],
+    "openGraphImagesAllowed": false,
+    "topics": ["broadband", "fiber", "telecommunications", "industry"],
+    "categories": ["industry", "technology"]
+  },
+  {
+    "id": "nasa-news-releases",
+    "publisher": "NASA",
+    "feedUrl": "https://www.nasa.gov/news-release/feed/",
+    "allowedHosts": ["www.nasa.gov", "images-assets.nasa.gov"],
+    "imagePolicy": "disabled",
+    "imageHosts": [],
+    "openGraphImagesAllowed": false,
+    "topics": ["technology", "science", "research"],
+    "categories": ["technology"]
+  }
+]

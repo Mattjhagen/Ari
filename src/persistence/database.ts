@@ -1,9 +1,10 @@
 import * as SQLite from 'expo-sqlite';
 import type { FieldConfig, OutboxEvent } from '@/domain/types';
 import { DEFAULT_CONFIG, isValidConfig } from '@/config/defaults';
+import type { IntelArticle, IntelPreferences } from '@/services/ariApi';
 
 const DB_NAME = 'mmg-field.db';
-const LATEST_SCHEMA = 2;
+const LATEST_SCHEMA = 5;
 let database: SQLite.SQLiteDatabase | null = null;
 let writeQueue: Promise<void> = Promise.resolve();
 
@@ -35,6 +36,17 @@ export async function migrateDatabase() {
       duration_ms INTEGER NOT NULL DEFAULT 0, local_uri TEXT, upload_state TEXT NOT NULL, processing_state TEXT NOT NULL,
       transcript TEXT, coaching_json TEXT, debrief_uri TEXT, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT
     );
+    CREATE TABLE IF NOT EXISTS intel_articles (
+      account_id TEXT NOT NULL, article_id TEXT NOT NULL, article_json TEXT NOT NULL, published_at TEXT NOT NULL, cached_at TEXT NOT NULL,
+      PRIMARY KEY (account_id, article_id)
+    );
+    CREATE TABLE IF NOT EXISTS intel_preferences (
+      account_id TEXT PRIMARY KEY NOT NULL, preferences_json TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS intel_pending_actions (
+      account_id TEXT NOT NULL, action_key TEXT NOT NULL, action_json TEXT NOT NULL, sync_state TEXT NOT NULL, updated_at TEXT NOT NULL,
+      PRIMARY KEY (account_id, action_key)
+    );
   `);
   for (const statement of [
     'ALTER TABLE recording_sessions ADD COLUMN upload_checksum TEXT',
@@ -44,20 +56,72 @@ export async function migrateDatabase() {
     'ALTER TABLE recording_sessions ADD COLUMN voice_speed REAL',
     'ALTER TABLE recording_sessions ADD COLUMN transcript_segments_json TEXT',
     "ALTER TABLE recording_sessions ADD COLUMN audio_scope TEXT NOT NULL DEFAULT 'unverified'",
+    'ALTER TABLE recording_sessions ADD COLUMN audio_route TEXT',
+    'ALTER TABLE recording_sessions ADD COLUMN title TEXT',
+    'ALTER TABLE recording_sessions ADD COLUMN outcome TEXT',
+    'ALTER TABLE recording_sessions ADD COLUMN training_relevance TEXT',
+    'ALTER TABLE recording_sessions ADD COLUMN categories_json TEXT',
+    'ALTER TABLE recording_sessions ADD COLUMN language TEXT',
+    'ALTER TABLE recording_sessions ADD COLUMN transcription_provenance_json TEXT',
+    'ALTER TABLE recording_sessions ADD COLUMN analysis_provenance_json TEXT',
   ]) { try { await db.execAsync(statement); } catch (error) { if (!(error instanceof Error) || !error.message.includes('duplicate column name')) throw error; } }
   await db.execAsync(`INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('version', '${LATEST_SCHEMA}');`);
 }
 
 export type TranscriptSegment = { startMs: number; endMs: number; speaker: string; text: string };
-export type RecordingSession = { id: string; accountId: string; createdAt: string; endedAt?: string; durationMs: number; localUri?: string; uploadState: string; processingState: string; transcript?: string; transcriptSegments?: TranscriptSegment[]; coaching?: Record<string, unknown>; debriefUri?: string; attempts: number; lastError?: string; uploadChecksum?: string; jobId?: string; nextRetryAt?: string; voiceId?: string; voiceSpeed?: number; audioScope?: 'synthetic' | 'unverified' };
+export type RecordingSession = { id: string; accountId: string; createdAt: string; endedAt?: string; durationMs: number; localUri?: string; uploadState: string; processingState: string; transcript?: string; transcriptSegments?: TranscriptSegment[]; coaching?: Record<string, unknown>; debriefUri?: string; attempts: number; lastError?: string; uploadChecksum?: string; jobId?: string; nextRetryAt?: string; voiceId?: string; voiceSpeed?: number; audioScope?: 'synthetic' | 'unverified'; audioRoute?: string; title?: string; outcome?: string; trainingRelevance?: string; categories?: string[]; language?: string; transcriptionProvenance?: Record<string, unknown>; analysisProvenance?: Record<string, unknown> };
 export async function saveRecordingSession(session: RecordingSession) {
   const db = await openDatabase();
-  await serializeWrite(() => db.runAsync(`INSERT OR REPLACE INTO recording_sessions (id, account_id, created_at, ended_at, duration_ms, local_uri, upload_state, processing_state, transcript, coaching_json, debrief_uri, attempts, last_error, upload_checksum, job_id, next_retry_at, voice_id, voice_speed, transcript_segments_json, audio_scope) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, session.id, session.accountId, session.createdAt, session.endedAt ?? null, session.durationMs, session.localUri ?? null, session.uploadState, session.processingState, session.transcript ?? null, session.coaching ? JSON.stringify(session.coaching) : null, session.debriefUri ?? null, session.attempts, session.lastError ?? null, session.uploadChecksum ?? null, session.jobId ?? null, session.nextRetryAt ?? null, session.voiceId ?? null, session.voiceSpeed ?? null, session.transcriptSegments ? JSON.stringify(session.transcriptSegments) : null, session.audioScope ?? 'unverified').then(() => undefined));
+  await serializeWrite(() => db.runAsync(`INSERT OR REPLACE INTO recording_sessions (id, account_id, created_at, ended_at, duration_ms, local_uri, upload_state, processing_state, transcript, coaching_json, debrief_uri, attempts, last_error, upload_checksum, job_id, next_retry_at, voice_id, voice_speed, transcript_segments_json, audio_scope, audio_route, title, outcome, training_relevance, categories_json, language, transcription_provenance_json, analysis_provenance_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, session.id, session.accountId, session.createdAt, session.endedAt ?? null, session.durationMs, session.localUri ?? null, session.uploadState, session.processingState, session.transcript ?? null, session.coaching ? JSON.stringify(session.coaching) : null, session.debriefUri ?? null, session.attempts, session.lastError ?? null, session.uploadChecksum ?? null, session.jobId ?? null, session.nextRetryAt ?? null, session.voiceId ?? null, session.voiceSpeed ?? null, session.transcriptSegments ? JSON.stringify(session.transcriptSegments) : null, session.audioScope ?? 'unverified', session.audioRoute ?? null, session.title ?? null, session.outcome ?? null, session.trainingRelevance ?? null, session.categories ? JSON.stringify(session.categories) : null, session.language ?? null, session.transcriptionProvenance ? JSON.stringify(session.transcriptionProvenance) : null, session.analysisProvenance ? JSON.stringify(session.analysisProvenance) : null).then(() => undefined));
 }
 export async function listRecordingSessions(accountId: string): Promise<RecordingSession[]> {
   const db = await openDatabase();
-  const rows = await db.getAllAsync<{id:string;account_id:string;created_at:string;ended_at:string|null;duration_ms:number;local_uri:string|null;upload_state:string;processing_state:string;transcript:string|null;coaching_json:string|null;debrief_uri:string|null;attempts:number;last_error:string|null;upload_checksum:string|null;job_id:string|null;next_retry_at:string|null;voice_id:string|null;voice_speed:number|null;transcript_segments_json:string|null;audio_scope:string}>('SELECT * FROM recording_sessions WHERE account_id = ? ORDER BY created_at DESC', accountId);
-  return rows.map(row => ({ id:row.id, accountId:row.account_id, createdAt:row.created_at, endedAt:row.ended_at ?? undefined, durationMs:row.duration_ms, localUri:row.local_uri ?? undefined, uploadState:row.upload_state, processingState:row.processing_state, transcript:row.transcript ?? undefined, transcriptSegments:row.transcript_segments_json ? JSON.parse(row.transcript_segments_json) : undefined, coaching:row.coaching_json ? JSON.parse(row.coaching_json) : undefined, debriefUri:row.debrief_uri ?? undefined, attempts:row.attempts, lastError:row.last_error ?? undefined, uploadChecksum:row.upload_checksum ?? undefined, jobId:row.job_id ?? undefined, nextRetryAt:row.next_retry_at ?? undefined, voiceId:row.voice_id ?? undefined, voiceSpeed:row.voice_speed ?? undefined, audioScope:row.audio_scope as RecordingSession['audioScope'] }));
+  const rows = await db.getAllAsync<{id:string;account_id:string;created_at:string;ended_at:string|null;duration_ms:number;local_uri:string|null;upload_state:string;processing_state:string;transcript:string|null;coaching_json:string|null;debrief_uri:string|null;attempts:number;last_error:string|null;upload_checksum:string|null;job_id:string|null;next_retry_at:string|null;voice_id:string|null;voice_speed:number|null;transcript_segments_json:string|null;audio_scope:string;audio_route:string|null;title:string|null;outcome:string|null;training_relevance:string|null;categories_json:string|null;language:string|null;transcription_provenance_json:string|null;analysis_provenance_json:string|null}>('SELECT * FROM recording_sessions WHERE account_id = ? ORDER BY created_at DESC', accountId);
+  return rows.map(row => ({ id:row.id, accountId:row.account_id, createdAt:row.created_at, endedAt:row.ended_at ?? undefined, durationMs:row.duration_ms, localUri:row.local_uri ?? undefined, uploadState:row.upload_state, processingState:row.processing_state, transcript:row.transcript ?? undefined, transcriptSegments:row.transcript_segments_json ? JSON.parse(row.transcript_segments_json) : undefined, coaching:row.coaching_json ? JSON.parse(row.coaching_json) : undefined, debriefUri:row.debrief_uri ?? undefined, attempts:row.attempts, lastError:row.last_error ?? undefined, uploadChecksum:row.upload_checksum ?? undefined, jobId:row.job_id ?? undefined, nextRetryAt:row.next_retry_at ?? undefined, voiceId:row.voice_id ?? undefined, voiceSpeed:row.voice_speed ?? undefined, audioScope:row.audio_scope as RecordingSession['audioScope'], audioRoute:row.audio_route ?? undefined, title:row.title ?? undefined, outcome:row.outcome ?? undefined, trainingRelevance:row.training_relevance ?? undefined, categories:row.categories_json ? JSON.parse(row.categories_json) : undefined, language:row.language ?? undefined, transcriptionProvenance:row.transcription_provenance_json ? JSON.parse(row.transcription_provenance_json) : undefined, analysisProvenance:row.analysis_provenance_json ? JSON.parse(row.analysis_provenance_json) : undefined }));
+}
+
+export async function cacheIntelArticles(accountId: string, articles: IntelArticle[]) {
+  const db = await openDatabase(); const cachedAt = new Date().toISOString();
+  await serializeWrite(() => withWriteTransaction(db, async txn => {
+    for (const article of articles.slice(0, 100)) await txn.runAsync(
+      'INSERT OR REPLACE INTO intel_articles (account_id, article_id, article_json, published_at, cached_at) VALUES (?, ?, ?, ?, ?)',
+      accountId, article.id, JSON.stringify(article), article.publishedAt, cachedAt,
+    );
+    await txn.runAsync('DELETE FROM intel_articles WHERE account_id = ? AND article_id NOT IN (SELECT article_id FROM intel_articles WHERE account_id = ? ORDER BY published_at DESC LIMIT 300)', accountId, accountId);
+  }));
+}
+
+export async function listCachedIntelArticles(accountId: string): Promise<IntelArticle[]> {
+  const db = await openDatabase();
+  const rows = await db.getAllAsync<{ article_json: string }>('SELECT article_json FROM intel_articles WHERE account_id = ? ORDER BY published_at DESC LIMIT 300', accountId);
+  return rows.map(row => JSON.parse(row.article_json) as IntelArticle);
+}
+
+export async function saveLocalIntelPreferences(accountId: string, preferences: IntelPreferences) {
+  const db = await openDatabase();
+  await serializeWrite(() => db.runAsync('INSERT OR REPLACE INTO intel_preferences (account_id, preferences_json, updated_at) VALUES (?, ?, ?)', accountId, JSON.stringify(preferences), new Date().toISOString()).then(() => undefined));
+}
+
+export async function loadLocalIntelPreferences(accountId: string): Promise<IntelPreferences | null> {
+  const db = await openDatabase();
+  const row = await db.getFirstAsync<{ preferences_json: string }>('SELECT preferences_json FROM intel_preferences WHERE account_id = ?', accountId);
+  return row ? JSON.parse(row.preferences_json) as IntelPreferences : null;
+}
+
+export async function queueLocalIntelAction(accountId: string, action: { articleId: string; action: 'save' | 'feedback' | 'follow-topic'; value: boolean | string }) {
+  const db = await openDatabase(); const actionKey = `${action.articleId}:${action.action}`;
+  await serializeWrite(() => db.runAsync('INSERT OR REPLACE INTO intel_pending_actions (account_id, action_key, action_json, sync_state, updated_at) VALUES (?, ?, ?, ?, ?)', accountId, actionKey, JSON.stringify(action), 'pending', new Date().toISOString()).then(() => undefined));
+}
+
+export async function listPendingIntelActions(accountId: string) {
+  const db = await openDatabase();
+  const rows = await db.getAllAsync<{ action_key: string; action_json: string }>("SELECT action_key, action_json FROM intel_pending_actions WHERE account_id = ? AND sync_state = 'pending' ORDER BY updated_at ASC LIMIT 200", accountId);
+  return rows.map(row => ({ key: row.action_key, action: JSON.parse(row.action_json) as { articleId: string; action: 'save' | 'feedback' | 'follow-topic'; value: boolean | string } }));
+}
+
+export async function markIntelActionSynced(accountId: string, key: string) {
+  const db = await openDatabase();
+  await serializeWrite(() => db.runAsync("UPDATE intel_pending_actions SET sync_state = 'synced', updated_at = ? WHERE account_id = ? AND action_key = ?", new Date().toISOString(), accountId, key).then(() => undefined));
 }
 
 export async function listRetryableRecordingSessions(accountId: string) {
@@ -154,6 +218,9 @@ export async function clearAccountData(accountId: string) {
     await txn.runAsync('DELETE FROM local_profile WHERE account_id = ?', accountId);
     await txn.runAsync('DELETE FROM app_config WHERE account_id = ?', accountId);
     await txn.runAsync('DELETE FROM recording_sessions WHERE account_id = ?', accountId);
+    await txn.runAsync('DELETE FROM intel_articles WHERE account_id = ?', accountId);
+    await txn.runAsync('DELETE FROM intel_preferences WHERE account_id = ?', accountId);
+    await txn.runAsync('DELETE FROM intel_pending_actions WHERE account_id = ?', accountId);
   }));
 }
 

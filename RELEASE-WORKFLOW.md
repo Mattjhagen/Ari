@@ -1,5 +1,7 @@
 # Ari APK release workflow
 
+Current cloud-inference and cost-authorization requirements are in `AI-PROVIDER-STANDARD.md`. Record actual provider evidence and distinguish live requests from mocks; no live provider calls may incur unapproved costs. R510 local model experiments are not part of release acceptance. Use `BRAND-STANDARDS.md` when validating Ari Ai launcher identity.
+
 This policy applies to every preview and stable APK. A development APK is always a prerelease. Do not release an artifact whose source association or contents cannot be verified.
 
 ## Required release bundle

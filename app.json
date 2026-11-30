@@ -1,36 +1,63 @@
 {
   "expo": {
-    "name": "Ari",
+    "name": "Ari Ai",
     "slug": "mmg-field-dev",
-    "version": "0.3.1",
-    "icon": "./assets/icon.png",
-    "orientation": "portrait",
+    "version": "0.8.0",
+    "icon": "./assets/branding/ari-ai/app-icon-master-1024.png",
+    "orientation": "default",
     "scheme": "mmgfielddev",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "plugins": [
       "expo-router",
       "expo-secure-store",
       "expo-sqlite",
-      ["expo-splash-screen", {
-        "image": "./assets/branding/ari/splash.png",
-        "imageWidth": 160,
-        "resizeMode": "contain",
-        "backgroundColor": "#050505"
-      }]
+      [
+        "expo-audio",
+        {
+          "enableBackgroundRecording": true,
+          "microphonePermission": "Ari records only after you deliberately start a synthetic role-play session. Background recording stays visible in the ongoing notification."
+        }
+      ],
+      [
+        "@livekit/react-native-expo-plugin",
+        {
+          "android": { "audioType": "communication" },
+          "ios": { "addPodSources": true }
+        }
+      ],
+      "@config-plugins/react-native-webrtc",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/branding/ari/splash.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#F7F6F2",
+          "dark": {
+            "backgroundColor": "#050505"
+          }
+        }
+      ]
     ],
     "android": {
       "package": "com.mmg.field.dev",
-      "versionCode": 9,
+      "versionCode": 20,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACTIVITY_RECOGNITION",
-        "android.permission.READ_CALENDAR"
+        "android.permission.READ_CALENDAR",
+        "android.permission.BLUETOOTH_CONNECT"
+      ],
+      "blockedPermissions": [
+        "android.permission.CAMERA"
       ],
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#151820"
+        "foregroundImage": "./assets/branding/ari-ai/adaptive-foreground.png",
+        "backgroundImage": "./assets/branding/ari-ai/adaptive-background.png",
+        "monochromeImage": "./assets/branding/ari-ai/monochrome.png",
+        "backgroundColor": "#050505"
       },
       "softwareKeyboardLayoutMode": "pan"
     },

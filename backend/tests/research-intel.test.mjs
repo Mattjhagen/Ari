@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseArticlePageImage, parseSyndicationFeed, scoreArticles, validateResearchSources } from '../research/feed-parser.mjs';
+import { fetchPublicArticlePage, fetchPublicFeed, isPublicAddress } from '../research/safe-fetch.mjs';
+import { createResearchService } from '../research/service.mjs';
+import { createResearchScheduler } from '../research/scheduler.mjs';
+import { createAriApi } from '../server.mjs';
+import { issueMobileToken } from '../auth.mjs';
+
+const source = { id: 'unit-feed', publisher: 'Unit Publisher', feedUrl: 'https://news.example.test/rss', allowedHosts: ['news.example.test'], topics: ['sales'], categories: ['business'] };
+const rss = `<?xml version="1.0"?><rss version="2.0"><channel><item><title>Evidence &amp; coaching</title><link>https://news.example.test/story?utm_source=feed</link><pubDate>Sun, 29 Nov 2026 10:00:00 GMT</pubDate><description><![CDATA[Discovery practice &amp; skills]]></description><category>Sales</category></item><item><title>Future article</title><link>https://news.example.test/future</link><pubDate>Sun, 29 Nov 2030 10:00:00 GMT</pubDate></item></channel></rss>`;
+
+test('RSS and Atom parsing validates dates, strips feed markup and canonicalizes tracking URLs', () => {
+  const parsed = parseSyndicationFeed(rss, source, { now: Date.parse('2026-11-29T12:00:00Z') });
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].title, 'Evidence & coaching');
+  assert.equal(parsed[0].canonicalUrl, 'https://news.example.test/story');
+  assert.match(parsed[0].description, /Discovery practice & skills/);
+  const imageFeed = rss.replace('<description><![CDATA[Discovery practice &amp; skills]]></description>', '<description>Discovery</description><enclosure url="https://news.example.test/image.jpg" type="image/jpeg"/>');
+  assert.equal(parseSyndicationFeed(imageFeed, source, { now: Date.parse('2026-11-29T12:00:00Z') })[0].imageUrl, undefined);
+  const licensed = { ...source, imagePolicy: 'licensed', imageHosts: ['news.example.test'], imageRightsUrl: 'https://news.example.test/terms' };
+  const imageResult = parseSyndicationFeed(imageFeed, licensed, { now: Date.parse('2026-11-29T12:00:00Z') })[0];
+  assert.equal(imageResult.imageUrl, 'https://news.example.test/image.jpg');
+  assert.equal(imageResult.imageRights, 'licensed');
+  const media = `<rss><channel><item><title>Media story</title><link>https://news.example.test/media</link><pubDate>Sun, 29 Nov 2026 10:00:00 GMT</pubDate><media:content url="https://news.example.test/content.jpg" type="image/jpeg"/><media:thumbnail url="https://news.example.test/thumb.jpg"/><media:credit>Photographer</media:credit></item></channel></rss>`;
+  const mediaArticle = parseSyndicationFeed(media, licensed, { now: Date.parse('2026-11-29T12:00:00Z') })[0];
+  assert.equal(mediaArticle.imageProvenance, 'rss-media-thumbnail');
+  assert.equal(mediaArticle.imageAttribution, 'Photographer');
+  const og = '<html><meta property="og:image" content="https://news.example.test/og.jpg"><meta property="og:image:credit" content="Staff photographer"></html>';
+  assert.equal(parseArticlePageImage(og, { ...licensed, openGraphImagesAllowed: true }).provenance, 'open-graph');
+  assert.equal(parseArticlePageImage(og, { ...licensed, openGraphImagesAllowed: false }), undefined);
+  assert.equal(parseArticlePageImage('<meta property="og:image" content="https://attacker.example/image.jpg">', { ...licensed, openGraphImagesAllowed: true }), undefined);
+  const jsonLd = '<script type="application/ld+json">{"@type":"NewsArticle","image":{"url":"https://news.example.test/jsonld.jpg","creditText":"Publisher archive"}}</script>';
+  assert.deepEqual(parseArticlePageImage(jsonLd, { ...licensed, openGraphImagesAllowed: true }), { url: 'https://news.example.test/jsonld.jpg', provenance: 'json-ld-article-image', alt: undefined, attribution: 'Publisher archive', rights: 'licensed' });
+  assert.throws(() => validateResearchSources([{ ...source, imagesAllowed: true }]), /explicit image rights policy/);
+  const atom = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Atom story</title><link rel="alternate" href="https://news.example.test/atom"/><updated>2026-11-29T10:00:00Z</updated><summary>Useful context</summary></entry></feed>`;
+  assert.equal(parseSyndicationFeed(atom, source, { now: Date.parse('2026-11-29T12:00:00Z') })[0].title, 'Atom story');
+  assert.throws(() => parseSyndicationFeed('<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss/>', source), /forbidden XML/);
+});
+
+test('source registry and safe fetch reject untrusted or private targets before network access', async () => {
+  assert.throws(() => validateResearchSources([{ ...source, feedUrl: 'http://news.example.test/rss' }]), /HTTPS/);
+  assert.equal(isPublicAddress('8.8.8.8'), true);
+  assert.equal(isPublicAddress('127.0.0.1'), false);
+  assert.equal(isPublicAddress('::ffff:127.0.0.1'), false);
+  let requests = 0;
+  await assert.rejects(fetchPublicFeed(source, { resolver: async () => [{ address: '10.0.0.3', family: 4 }], requestFn: () => { requests += 1; } }), /non-public/);
+  assert.equal(requests, 0);
+  await assert.rejects(fetchPublicFeed(source, { resolver: async () => [{ address: '8.8.8.8', family: 4 }], requestFn: (_url, _options, callback) => { requests += 1; callback({ statusCode: 302, headers: { location: 'https://attacker.example/rss' }, resume() {} }); return { on() {}, end() {} }; } }), /allowlist/);
+  assert.equal(requests, 1);
+  const imageSource = { ...source, imagePolicy: 'licensed', imageHosts: ['images.example.test'], imageRightsUrl: 'https://news.example.test/terms', openGraphImagesAllowed: true };
+  const page = await fetchPublicArticlePage('https://news.example.test/story', imageSource, { resolver: async () => [{ address: '8.8.8.8', family: 4 }], requestFn: (_url, options, callback) => { const response = { statusCode: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, on(event, handler) { if (event === 'end') queueMicrotask(handler); if (event === 'data') queueMicrotask(() => handler(Buffer.from('<html/>'))); }, resume() {} }; callback(response); return { on() {}, end() {} }; } });
+  assert.match(page.body, /html/);
+  await assert.rejects(fetchPublicArticlePage('https://attacker.example/story', imageSource, { resolver: async () => [{ address: '8.8.8.8', family: 4 }], requestFn: () => { throw new Error('must not request'); } }), /allowlist/);
+});
+
+test('ranking is deterministic, topic-aware, category-aware and applies negative feedback', () => {
+  const now = Date.parse('2026-11-29T12:00:00Z');
+  const articles = parseSyndicationFeed(rss, source, { now });
+  const other = { ...articles[0], id: 'b'.repeat(64), title: 'General update', topics: ['business'], categories: ['business'], publishedAt: '2026-11-29T11:00:00.000Z' };
+  const ranked = scoreArticles([...articles, other], { preferences: { topics: ['discovery'], publishers: [] }, actions: { saved: [], feedback: { [articles[0].id]: 'not-interested' } }, category: 'for-you', now });
+  assert.deepEqual(ranked.map(item => item.id), [other.id]);
+  assert.equal(scoreArticles([other], { category: 'sales', now }).length, 0);
+  assert.equal(scoreArticles([other], { category: 'business', now }).length, 1);
+});
+
+test('Intel articles refresh from real-shaped feed data, cache offline, and persist account-isolated preferences/actions', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ari-intel-test-'));
+  let calls = 0;
+  let pageCalls = 0;
+  const service = createResearchService({ directory, sources: [source], now: () => Date.parse('2026-11-29T12:00:00Z'), fetchSource: async () => { calls += 1; return { body: rss }; }, fetchArticlePage: async () => { pageCalls += 1; return { body: '<html/>' }; } });
+  try {
+    const refresh = await service.refresh({ force: true });
+    assert.equal(refresh.articleCount, 1); assert.equal(calls, 1);
+    assert.equal(pageCalls, 0);
+    const article = (await service.list('account-a')).articles[0];
+    await service.savePreferences('account-a', { topics: ['discovery'], publishers: ['unit-feed'], timezone: 'America/Chicago', briefingTime: '08:15', briefingEnabled: true });
+    await service.applyAction('account-a', { articleId: article.id, action: 'save', value: true });
+    await service.applyAction('account-a', { articleId: article.id, action: 'feedback', value: 'interested' });
+    await service.applyAction('account-a', { articleId: article.id, action: 'follow-topic', value: 'home improvement' });
+    const restarted = createResearchService({ directory, sources: [source], now: () => Date.parse('2026-11-29T12:01:00Z'), fetchSource: async () => { throw new Error('offline'); } });
+    const accountA = await restarted.list('account-a'); const accountB = await restarted.list('account-b');
+    assert.deepEqual(accountA.savedIds, [article.id]); assert.deepEqual(accountB.savedIds, []);
+    assert.ok(accountA.preferences.topics.includes('home improvement'));
+    assert.equal((await restarted.detail('account-a', article.id)).summaryState, 'unavailable');
+    assert.equal((await restarted.refresh()).cached, true); assert.equal(calls, 1);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('daily research scheduler serializes concurrent writes and deduplicates by account local date', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ari-schedule-test-'));
+  let timestamp = Date.parse('2026-11-29T15:00:00Z');
+  const scheduler = createResearchScheduler({ directory, now: () => timestamp });
+  try {
+    await Promise.all(['account-a', 'account-b'].map(accountId => scheduler.setDaily(accountId, { enabled: true, timezone: 'America/Chicago', localTime: '08:00' })));
+    const added = await Promise.all([scheduler.enqueueDue(), scheduler.enqueueDue()]);
+    assert.equal(added.reduce((sum, value) => sum + value, 0), 2);
+    const claimed = await scheduler.claimDue(); assert.equal(claimed.length, 2);
+    assert.equal(await scheduler.finish(claimed[0].id, { success: true }), true);
+    assert.equal(await scheduler.enqueueDue(), 0);
+    timestamp += 86_400_000;
+    assert.equal(await scheduler.enqueueDue(), 2);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('authenticated Intel API scopes saved state to the verified session account', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ari-intel-api-test-'));
+  const secret = 'unit-test-secret-not-a-provider-key-123456789';
+  const research = createResearchService({ directory, sources: [source], fetchSource: async () => ({ body: rss }) });
+  await research.refresh({ force: true });
+  const api = createAriApi({ config: { apiTokenSecret: secret, jobDirectory: directory, apiRequestsPerMinute: 100 }, providers: { storage: {} }, schedule() {}, research });
+  await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${api.address().port}`;
+  const token = account => issueMobileToken(account, secret);
+  try {
+    const article = (await (await fetch(`${base}/v1/intel/feed`, { headers: { authorization: `Bearer ${token('account-a')}` } })).json()).articles[0];
+    const saved = await fetch(`${base}/v1/intel/actions`, { method: 'POST', headers: { authorization: `Bearer ${token('account-a')}`, 'content-type': 'application/json' }, body: JSON.stringify({ articleId: article.id, action: 'save', value: true }) });
+    assert.equal(saved.status, 200);
+    const feedA = await (await fetch(`${base}/v1/intel/feed`, { headers: { authorization: `Bearer ${token('account-a')}` } })).json();
+    const feedB = await (await fetch(`${base}/v1/intel/feed`, { headers: { authorization: `Bearer ${token('account-b')}` } })).json();
+    assert.deepEqual(feedA.savedIds, [article.id]); assert.deepEqual(feedB.savedIds, []);
+    assert.equal((await fetch(`${base}/v1/intel/feed`, { headers: { authorization: 'Bearer invalid' } })).status, 401);
+  } finally {
+    await new Promise(resolve => api.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
