@@ -103,7 +103,7 @@ export function createResearchService({ directory, sources, fetchSource = fetchP
               try {
                 const page = await fetchArticlePage(articles[index].canonicalUrl, source, { timeoutMs: 5_000, maxBytes: 512 * 1024, maxRedirects: 1 });
                 const image = parseArticlePageImage(page.body, source);
-                if (image) Object.assign(articles[index], { imageUrl: image.url, imageAlt: image.alt, imageAttribution: image.attribution, imageProvenance: image.provenance, imageRights: image.rights, imageRightsUrl: source.imageRightsUrl });
+                if (image) Object.assign(articles[index], { imageUrl: image.url, imageAlt: image.alt, imageAttribution: image.attribution, imageProvenance: image.provenance, imageRights: image.rights, imageRightsUrl: source.imageRightsUrl, imageWidth: image.width, imageHeight: image.height, imageValidationStatus: image.validationStatus, imageCacheAllowed: image.cacheAllowed === true });
               } catch { /* Optional publisher metadata discovery must not break feed ingestion. */ }
             }
           }

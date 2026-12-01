@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { useTheme } from '@/preferences/AppearanceContext';
-import { listRecordingSessions, saveRecordingSession, updateRecordingSession } from '@/persistence/database';
+import { getOrCreateFieldSession, listRecordingSessions, saveRecordingSession, updateRecordingSession } from '@/persistence/database';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as Crypto from 'expo-crypto';
 import { loadVoicePreference } from '@/onboarding/voicePreferences';
 import { assertLocalQueueCapacity, deleteQueuedAudio, storeEncryptedRecording } from '@/services/secureAudioQueue';
 import { audioSessionController } from '@/audio/sessionController';
@@ -45,6 +46,8 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   const currentUri = useRef<string | undefined>(undefined);
   const startedAt = useRef<number>(0);
   const recordingId = useRef<string | null>(null);
+  const recordingScope = useRef<'synthetic' | 'field-consented'>('synthetic');
+  const consentAcknowledgedAt = useRef<string | undefined>(undefined);
   const recordingRef = useRef(false);
   const observedRecording = useRef(false);
   const finalizing = useRef(false);
@@ -76,6 +79,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       const sourceUri = recorder.uri ?? recorderState.url;
       const now = Date.now();
       const id = recordingId.current;
+      const scope = recordingScope.current;
       if (!sourceUri) throw new Error('The recording file was not finalized; the session metadata remains for recovery.');
       if (!id) throw new Error('The recording session metadata is missing.');
       let uri: string | undefined;
@@ -93,10 +97,10 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       const durationMs = Math.max(recorderState.durationMillis ?? 0, now - startedAt.current);
       await saveRecordingSession({
         id, accountId, createdAt: existing?.createdAt ?? new Date(startedAt.current).toISOString(), endedAt: new Date(now).toISOString(),
-        durationMs, localUri: uri, uploadState: encryptionError ? 'encryption_error' : 'pending',
-        processingState: interrupted ? 'interrupted' : 'queued', attempts: 0,
-        lastError: cleanupError ? 'Audio encryption failed and plaintext cleanup could not be confirmed. Keep the device private and contact support.' : encryptionError ?? note ?? (interrupted ? 'Audio was interrupted by the system; the finalized recording is preserved.' : undefined),
-        voiceId: voice.voiceId, voiceSpeed: voice.speed, audioScope: 'synthetic', audioRoute,
+        durationMs, localUri: uri, uploadState: encryptionError ? 'encryption_error' : scope === 'field-consented' ? 'local_only' : 'pending',
+        processingState: scope === 'field-consented' ? 'saved_local' : interrupted ? 'interrupted' : 'queued', attempts: 0,
+        lastError: cleanupError ? 'Audio encryption failed and plaintext cleanup could not be confirmed. Keep the device private and contact support.' : encryptionError ?? (scope === 'field-consented' ? 'Field audio is encrypted on this device only. Cloud upload and AI processing are disabled.' : note ?? (interrupted ? 'Audio was interrupted by the system; the finalized recording is preserved.' : undefined)),
+        voiceId: voice.voiceId, voiceSpeed: voice.speed, audioScope: scope, consentAcknowledgedAt: consentAcknowledgedAt.current, audioRoute,
       });
       if (encryptionError) Alert.alert('Recording not uploaded', cleanupError ? 'A plaintext temporary file may remain in app storage. Keep the device private while Ari attempts cleanup.' : 'Ari removed the unencrypted temporary file. Session details remain visible, but the audio could not be recovered securely.');
       recordingId.current = null;
@@ -199,7 +203,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
     };
   }, [accountId, recorder]);
 
-  async function start() {
+  async function start(scope: 'synthetic' | 'field-consented', consentAt?: string) {
     if (!commandGate.current.beginStart() || recordingRef.current || finalizing.current) return;
     setError(null);
     let acquiredId: string | undefined;
@@ -209,13 +213,16 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) throw new Error('Microphone permission is required to record.');
       await requestVisibleRecordingNotification();
-      const id = `rec_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const id = `rec_${Crypto.randomUUID()}`;
+      recordingScope.current = scope;
+      consentAcknowledgedAt.current = consentAt;
       audioSessionController.acquire({ owner: 'sales-recording', accountId, sessionId: id });
       acquiredId = id;
       await setAudioModeAsync({ allowsRecording: true, allowsBackgroundRecording: true, shouldPlayInBackground: true, playsInSilentMode: true, interruptionMode: 'doNotMix' });
       await recorder.prepareToRecordAsync({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true, android: { ...RecordingPresets.HIGH_QUALITY.android, maxFileSize: MAX_RECORDING_FILE_BYTES } });
       const startTime = Date.now();
-      await saveRecordingSession({ id, accountId, createdAt: new Date(startTime).toISOString(), durationMs: 0, localUri: recorder.uri ?? undefined, uploadState: 'recording', processingState: 'recording', attempts: 0, audioScope: 'synthetic', audioRoute: undefined });
+      const fieldSessionId = await getOrCreateFieldSession(accountId, new Date(startTime));
+      await saveRecordingSession({ id, accountId, fieldSessionId, createdAt: new Date(startTime).toISOString(), durationMs: 0, localUri: recorder.uri ?? undefined, uploadState: 'recording', processingState: 'recording', attempts: 0, audioScope: scope, consentAcknowledgedAt: consentAt, audioRoute: undefined });
       recordingId.current = id;
       startedAt.current = startTime;
       recordingRef.current = true;
@@ -238,9 +245,20 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   }
 
   function askToStop() {
-    Alert.alert('End this recording?', 'Ari will finalize and encrypt the audio. It will remain local until an explicitly authorized synthetic upload is available.', [
+    Alert.alert('End this recording?', recordingScope.current === 'field-consented' ? 'Ari will finalize and encrypt the recording. It will stay on this device; field audio is not uploaded or sent to AI.' : 'Ari will finalize and encrypt this synthetic recording. Upload remains subject to backend authorization.', [
       { text: 'Keep recording', style: 'cancel' },
       { text: 'End and save', style: 'destructive', onPress: () => { void stopRef.current(false, undefined, 'confirmed-user'); } },
+    ], { cancelable: true });
+  }
+
+  function askToStart() {
+    Alert.alert('Choose a recording type', 'Only record after participants have been informed and have agreed, and applicable policy permits recording. Field audio stays encrypted on this device; cloud upload and AI processing are disabled.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Synthetic role-play', onPress: () => { void start('synthetic'); } },
+      { text: 'Consented field conversation', onPress: () => Alert.alert('Confirm participant consent', 'Confirm that everyone participating has been informed and agreed to this recording, and that your organization permits it. This confirmation is stored with the local recording. Ari will not upload or analyze field audio.', [
+        { text: 'Go back', style: 'cancel' },
+        { text: 'I confirm — start', onPress: () => { void start('field-consented', new Date().toISOString()); } },
+      ], { cancelable: true }) },
     ], { cancelable: true });
   }
 
@@ -251,10 +269,8 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   return <View style={[styles.wrap, !visible && styles.floating]}>
     {recording ? <Pressable accessibilityRole="button" accessibilityLabel="End and save recording" accessibilityHint="Asks for confirmation before the recording ends" onPress={askToStop} style={[styles.button, styles.recording]}>
       <Text style={styles.buttonText}>End recording · {elapsed}</Text>
-    </Pressable> : visible ? <Pressable accessibilityRole="button" onPress={() => Alert.alert('Synthetic recording only', 'Record a role-play or other synthetic test conversation. Customer conversations are not enabled for cloud processing.', [
-      { text: 'Cancel', style: 'cancel' }, { text: 'Start synthetic recording', onPress: () => { void start(); } },
-    ])} style={styles.button}><Text style={styles.buttonText}>Start synthetic recording</Text></Pressable> : null}
-    <Text accessibilityLiveRegion="polite" style={styles.note}>{recording ? `Recording is visible in the Android notification · ${audioRoute}` : error ?? (visible ? 'Synthetic test recordings only\nCustomer recording and processing are disabled' : '')}</Text>
+    </Pressable> : visible ? <Pressable accessibilityRole="button" onPress={askToStart} style={styles.button}><Text style={styles.buttonText}>Start recording</Text></Pressable> : null}
+    <Text accessibilityLiveRegion="polite" style={styles.note}>{recording ? `Recording is visible in the Android notification · ${audioRoute}` : error ?? (visible ? 'Field recordings require participant agreement and stay on this device. Synthetic role-play uploads require separate backend authorization.' : '')}</Text>
   </View>;
 }
 

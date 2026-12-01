@@ -1,12 +1,11 @@
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { GeminiAdapter } from '../intelligence/gemini.mjs';
 import { assertProcessingAuthorized, isProcessingAuthorized } from './authorization.mjs';
-import { assertCloudProviderAuthorized } from '../intelligence/capabilities.mjs';
 
 let root = resolve(process.env.ARI_JOB_DIRECTORY ?? '/var/lib/ari/jobs');
 const active = new Set();
+const retryTimers = new Map();
 const jobLocks = new Map();
 const safeId = id => /^[A-Za-z0-9_-]{1,128}$/.test(id);
 const validateTranscript = (transcript, durationMs) => {
@@ -110,7 +109,16 @@ export async function createUploadJob({ id = randomUUID(), accountId, checksum, 
 export async function saveJob(job) { job.stateVersion = (job.stateVersion ?? 0) + 1; job.updatedAt = new Date().toISOString(); await persist(job); return job; }
 
 export function runProcessingJob(id, options) {
+  const existingTimer = retryTimers.get(id);
+  if (existingTimer) { clearTimeout(existingTimer); retryTimers.delete(id); }
   return withJobLock(id, () => runProcessingJobUnlocked(id, options));
+}
+
+function scheduleDurableRetry(id, options, at) {
+  const prior = retryTimers.get(id); if (prior) clearTimeout(prior);
+  const delay = Math.max(1_000, Math.min(604_800_000, at - Date.now()));
+  const timer = setTimeout(() => { retryTimers.delete(id); void runProcessingJob(id, options).catch(() => {}); }, delay);
+  timer.unref?.(); retryTimers.set(id, timer);
 }
 
 async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4, sleep = ms => new Promise(resolveSleep => setTimeout(resolveSleep, ms)) }) {
@@ -120,12 +128,13 @@ async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4
   try {
     job = await readJob(id);
     if (!job || !['queued', 'retry_wait', 'retryable_error', 'speech_retryable', 'transcribing', 'analyzing', 'speaking'].includes(job.state)) return false;
+    if (job.nextRetryAt && Date.parse(job.nextRetryAt) > Date.now()) { scheduleDurableRetry(id, { providers, config, maxAttempts, sleep }, Date.parse(job.nextRetryAt)); return false; }
     if (!isProcessingAuthorized(job, config)) return false;
     job.lastError = undefined;
     const source = job.transcript && job.coaching ? null : await providers.storage.verify(job.audio.key, job.audio.checksum);
-    const gemini = new GeminiAdapter(config.gemini?.apiKey ?? '', config.gemini?.model ?? '', fetch, config.gemini?.fallbackModels ?? [], undefined, config.gemini?.timeoutMs, config.gemini?.outputTokens);
-    const transcriber = providers.transcription ?? gemini;
-    const analyzer = providers.analyzer ?? gemini;
+    const transcriber = providers.transcription;
+    const analyzer = providers.analyzer;
+    if (!transcriber || typeof transcriber.transcribe !== 'function' || !analyzer || typeof analyzer.analyze !== 'function') throw Object.assign(new Error('Configured transcription and reasoning provider adapters are unavailable.'), { status: 503, code: 'provider_not_configured' });
     for (let attempt = 1; attempt <= maxAttempts && (!job.transcript || !job.coaching); attempt += 1) {
       job.attempts = (job.attempts ?? 0) + 1;
       try {
@@ -135,8 +144,8 @@ async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4
           const transcriptionStartedAt = Date.now();
           let transcription;
           try {
-            if (transcriber === gemini) assertCloudProviderAuthorized(config, 'gemini');
-            transcription = await transcriber.transcribe(source.body, job.mimeType, job.durationMs);
+            const requestId = await providerRequestId(job, 'transcription');
+            transcription = await transcriber.transcribe(source.body, job.mimeType, job.durationMs, { usageContext: { requestId, accountId: job.accountId } });
             validateTranscript(transcription, job.durationMs);
             recordProviderAttempt(job, { stage: 'transcription', provider: transcription.provider ?? config.transcriptionProvider, model: transcription.model ?? transcriber.selectedModel, startedAt: transcriptionStartedAt, result: { ...transcription, usage: transcription.usage ?? transcriber.lastUsage } });
           } catch (error) {
@@ -144,7 +153,9 @@ async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4
             throw error;
           }
           job.transcript = transcription;
-          job.transcriptionProvenance = { provider: transcription.provider ?? 'gemini', model: transcription.model ?? gemini.selectedModel, language: transcription.language ?? null, processingMs: transcription.processingMs ?? null, speakerSeparation: transcription.speakerSeparation ?? (transcription.segments.every(segment => segment.speaker !== 'Unknown') ? 'provider-estimated' : 'unknown') };
+          delete job.pendingProviderRequest;
+          delete job.nextRetryAt;
+          job.transcriptionProvenance = { provider: transcription.provider ?? config.transcriptionProvider, model: transcription.model ?? transcriber.selectedModel ?? null, language: transcription.language ?? null, processingMs: transcription.processingMs ?? null, speakerSeparation: transcription.speakerSeparation ?? (transcription.segments.every(segment => segment.speaker !== 'Unknown') ? 'provider-estimated' : 'unknown') };
           job.title = undefined;
           await saveJob(job);
         }
@@ -153,15 +164,17 @@ async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4
           assertProcessingAuthorized(job, config);
           const analysisStartedAt = Date.now();
           try {
-            if (analyzer === gemini) assertCloudProviderAuthorized(config, 'gemini');
-            job.coaching = await analyzer.analyze(job.transcript, job.durationMs);
+            const requestId = await providerRequestId(job, 'analysis');
+            job.coaching = await analyzer.analyze(job.transcript, job.durationMs, { usageContext: { requestId, accountId: job.accountId } });
             recordProviderAttempt(job, { stage: 'analysis', provider: analyzer.provider ?? config.analysisProvider, model: analyzer.selectedModel ?? config.gemini?.model, startedAt: analysisStartedAt, result: { usage: analyzer.lastUsage, providerRequestCount: analyzer.lastRequestCount } });
           } catch (error) {
             recordProviderAttempt(job, { stage: 'analysis', provider: analyzer.provider ?? config.analysisProvider, model: analyzer.selectedModel ?? config.gemini?.model, startedAt: analysisStartedAt, error, providerRequestCount: analyzer.lastRequestCount });
             throw error;
           }
-          job.analysisProvenance = { provider: config.analysisProvider ?? 'gemini', model: analyzer.selectedModel ?? gemini.selectedModel, processingMs: Date.now() - analysisStartedAt };
-          job.selectedGeminiModel = analyzer.selectedModel ?? gemini.selectedModel;
+          job.analysisProvenance = { provider: analyzer.provider ?? config.analysisProvider, model: analyzer.selectedModel ?? null, processingMs: Date.now() - analysisStartedAt };
+          delete job.pendingProviderRequest;
+          delete job.nextRetryAt;
+          job.selectedModel = analyzer.selectedModel ?? null;
           job.title = job.coaching.title;
           job.outcome = job.coaching.outcome;
           job.trainingRelevance = job.coaching.trainingRelevance;
@@ -172,13 +185,29 @@ async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4
       } catch (error) {
         const status = error?.status;
         job.lastError = Number.isInteger(status) ? `Processing provider returned HTTP ${status}.` : error?.code === 'GEMINI_TIMEOUT' ? 'AI provider timed out. Your recording is saved; retry is available.' : String(error?.message ?? '').startsWith('Local transcription') ? `${error.message} Your recording is saved; retry is available.` : 'Processing failed. Your recording is saved; retry is available.';
-        if (![429, 503].includes(status) || attempt === maxAttempts) break;
+        if (error?.code === 'PROVIDER_BILLING_AMBIGUOUS' || error?.code === 'usage_duplicate_refused') break;
+        if (status === 429) {
+          const delayMs = Number.isFinite(error.retryAfterMs) ? Math.max(1_000, Math.min(604_800_000, error.retryAfterMs)) : Math.min(3_600_000, 60_000 * 2 ** (attempt - 1));
+          job.state = 'retry_wait'; job.nextRetryAt = new Date(Date.now() + delayMs).toISOString();
+          job.lastError = `Provider rate limit reached; recording is preserved and retry is scheduled after ${Math.ceil(delayMs / 1000)} seconds.`;
+          delete job.pendingProviderRequest;
+          await saveJob(job); scheduleDurableRetry(id, { providers, config, maxAttempts, sleep }, Date.parse(job.nextRetryAt)); break;
+        }
+        if (![503].includes(status) || attempt === maxAttempts) break;
         job.state = 'retry_wait'; await saveJob(job);
         await sleep(Math.min(20_000, 1000 * 2 ** (attempt - 1)));
       }
     }
-    if (!job.transcript || !job.coaching) { job.state = 'retryable_error'; await saveJob(job); return; }
+    if (!job.transcript || !job.coaching) { if (!job.nextRetryAt) job.state = 'retryable_error'; await saveJob(job); return; }
     if (job.debrief?.verified) { job.state = 'complete'; await saveJob(job); return; }
+    if (config.spokenDebriefEnabled === false) {
+      job.speechState = 'unavailable';
+      job.state = 'complete';
+      job.completedAt = new Date().toISOString();
+      delete job.pendingProviderRequest;
+      await saveJob(job);
+      return;
+    }
     job.state = 'speaking'; await saveJob(job);
     assertProcessingAuthorized(job, config);
     const speechText = [job.coaching.summary, ...(job.coaching.coaching ?? []).map(item => typeof item === 'string' ? item : item.action)].filter(Boolean).join(' ');
@@ -186,7 +215,9 @@ async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4
     const synthesisStartedAt = Date.now();
     let audio;
     try {
-      audio = await providers.synthesize(speechText, voiceId, { speed: job.voiceSpeed ?? 1 });
+      const requestId = `${job.id}:speech:${job.attempts ?? 1}`;
+      job.pendingProviderRequest = { stage: 'speech_synthesis', requestId }; await saveJob(job);
+      audio = await providers.synthesize(speechText, voiceId, { speed: job.voiceSpeed ?? 1, usageContext: { requestId, accountId: job.accountId } });
       recordProviderAttempt(job, { stage: 'speech_synthesis', provider: config.ttsProvider ?? 'elevenlabs', model: config.elevenLabs?.modelId ?? null, startedAt: synthesisStartedAt, result: { audioBytes: audio?.byteLength ?? audio?.length ?? null } });
     } catch (error) {
       recordProviderAttempt(job, { stage: 'speech_synthesis', provider: config.ttsProvider ?? 'elevenlabs', model: config.elevenLabs?.modelId ?? null, startedAt: synthesisStartedAt, error });
@@ -202,6 +233,7 @@ async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4
     await saveJob(job);
     await providers.storage.verify(key, stored.checksum);
     job.debrief.verified = true;
+    delete job.pendingProviderRequest;
     job.speechState = 'complete'; job.state = 'complete'; job.completedAt = new Date().toISOString(); await saveJob(job);
   } catch (error) {
     if (error?.code === 'PROCESSING_NOT_AUTHORIZED') return false;
@@ -211,6 +243,17 @@ async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4
     job.lastError = error?.status ? `Provider returned HTTP ${error.status}.` : 'Processing failed. Saved results are retained; retry is available.';
     await saveJob(job);
   } finally { active.delete(id); }
+}
+
+async function providerRequestId(job, stage) {
+  if (job.pendingProviderRequest?.stage === stage) return job.pendingProviderRequest.requestId;
+  job.providerStageAttempts ??= {};
+  const attempt = (job.providerStageAttempts[stage] ?? 0) + 1;
+  job.providerStageAttempts[stage] = attempt;
+  const requestId = `${job.id}:${stage}:${attempt}`;
+  job.pendingProviderRequest = { stage, requestId };
+  await saveJob(job);
+  return requestId;
 }
 
 /** Waits for any active pipeline stage, tombstones the job, then removes every known object key. */
@@ -243,7 +286,10 @@ export async function recoverJobs(schedule, config) {
   const ids = (await readdir(root)).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5));
   for (const id of ids) {
     const job = await readJob(id);
-    if (job && ['queued', 'retry_wait', 'retryable_error', 'speech_retryable', 'transcribing', 'analyzing', 'speaking'].includes(job.state) && job.audio?.key && (!config || isProcessingAuthorized(job, config))) schedule(id);
+    // Resume work interrupted in-flight, but require an explicit user/operator
+    // retry for terminal provider failures. Automatically replaying them after
+    // a deploy can unexpectedly consume budget or repeat an ambiguous request.
+    if (job && ['queued', 'retry_wait', 'speech_retryable', 'transcribing', 'analyzing', 'speaking'].includes(job.state) && job.audio?.key && (!config || isProcessingAuthorized(job, config))) schedule(id);
   }
 }
 

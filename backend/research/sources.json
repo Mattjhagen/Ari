@@ -7,6 +7,16 @@
     "imagePolicy": "disabled",
     "imageHosts": [],
     "openGraphImagesAllowed": false,
+    "imagePermissionReview": {
+      "articleIngestion": "feed-terms-reviewed",
+      "imageDisplay": "not-established",
+      "directLink": false,
+      "cache": false,
+      "attribution": "Publisher attribution and article link required for feed content; image credit requirements unverified",
+      "policyUrl": "https://techcrunch.com/rss-terms-of-use/",
+      "verificationStatus": "review-required",
+      "reviewedOn": "2026-11-30"
+    },
     "topics": ["technology", "business"],
     "categories": ["technology", "business"]
   },
@@ -18,6 +28,16 @@
     "imagePolicy": "disabled",
     "imageHosts": [],
     "openGraphImagesAllowed": false,
+    "imagePermissionReview": {
+      "articleIngestion": "configured-feed-only",
+      "imageDisplay": "not-established",
+      "directLink": false,
+      "cache": false,
+      "attribution": "Image-specific credit and reuse terms require review",
+      "policyUrl": "https://broadbandbreakfast.com/terms-and-privacy/",
+      "verificationStatus": "review-required",
+      "reviewedOn": "2026-11-30"
+    },
     "topics": ["broadband", "fiber", "telecommunications", "industry"],
     "categories": ["industry", "technology"]
   },
@@ -29,6 +49,16 @@
     "imagePolicy": "disabled",
     "imageHosts": [],
     "openGraphImagesAllowed": false,
+    "imagePermissionReview": {
+      "articleIngestion": "configured-feed-only",
+      "imageDisplay": "per-asset-review-required",
+      "directLink": false,
+      "cache": false,
+      "attribution": "NASA attribution required; third-party credited media excluded unless separately licensed; no NASA endorsement implied",
+      "policyUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "verificationStatus": "review-required",
+      "reviewedOn": "2026-11-30"
+    },
     "topics": ["technology", "science", "research"],
     "categories": ["technology"]
   }

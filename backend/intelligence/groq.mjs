@@ -1,6 +1,13 @@
 import { GeminiAdapter } from './gemini.mjs';
 
 const safeCode = value => /^[a-z0-9_]{1,80}$/i.test(String(value ?? '')) ? String(value) : 'provider_error';
+const retryAfterMs = response => {
+  const value = response.headers?.get?.('retry-after');
+  if (!value) return undefined;
+  const seconds = Number(value);
+  const ms = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(value) - Date.now();
+  return Number.isFinite(ms) && ms >= 0 ? Math.min(86_400_000, ms) : undefined;
+};
 
 /** Groq OpenAI-compatible reasoning. It inherits Ari's transcript/evidence validation. */
 export class GroqReasoningAdapter extends GeminiAdapter {
@@ -32,7 +39,7 @@ export class GroqReasoningAdapter extends GeminiAdapter {
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
     if (!response.ok) {
       const body = await response.json().catch(() => null);
-      throw Object.assign(new Error(`Groq reasoning failed (HTTP ${response.status}, ${safeCode(body?.error?.code ?? body?.error?.type)}).`), { status: response.status, code: safeCode(body?.error?.code ?? body?.error?.type), provider: 'groq', model: this.selectedModel });
+      throw Object.assign(new Error(`Groq reasoning failed (HTTP ${response.status}, ${safeCode(body?.error?.code ?? body?.error?.type)}).`), { status: response.status, code: safeCode(body?.error?.code ?? body?.error?.type), provider: 'groq', model: this.selectedModel, retryAfterMs: retryAfterMs(response) });
     }
     const body = await response.json();
     const output = body?.choices?.[0]?.message?.content;
@@ -57,7 +64,7 @@ export class GroqReasoningAdapter extends GeminiAdapter {
     let response;
     try { response = await this.request('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', signal: controller.signal, headers: { authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' }, body: JSON.stringify({ model: this.selectedModel, messages, max_completion_tokens: maxTokens, ...(json ? { response_format: { type: 'json_object' } } : {}) }) }); }
     finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
-    if (!response.ok) { const body = await response.json().catch(() => null); throw Object.assign(new Error(`Groq reasoning failed (HTTP ${response.status}, ${safeCode(body?.error?.code)}).`), { status: response.status, code: safeCode(body?.error?.code), provider: 'groq', model: this.selectedModel }); }
+    if (!response.ok) { const body = await response.json().catch(() => null); throw Object.assign(new Error(`Groq reasoning failed (HTTP ${response.status}, ${safeCode(body?.error?.code)}).`), { status: response.status, code: safeCode(body?.error?.code), provider: 'groq', model: this.selectedModel, retryAfterMs: retryAfterMs(response) }); }
     const body = await response.json();
     const text = body?.choices?.[0]?.message?.content;
     if (typeof text !== 'string' || !text.trim()) throw new Error('Groq returned an empty response.');
@@ -87,7 +94,7 @@ export class GroqTranscriptionAdapter {
     try { response = await this.request('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', signal: controller.signal, headers: { authorization: `Bearer ${this.apiKey}` }, body: form }); }
     catch (error) { throw Object.assign(new Error(controller.signal.aborted ? 'Groq transcription timed out.' : 'Groq transcription could not reach the provider.'), { code: controller.signal.aborted ? 'GROQ_TIMEOUT' : 'GROQ_NETWORK_ERROR', provider: 'groq', model: this.selectedModel, cause: error }); }
     finally { clearTimeout(timer); }
-    if (!response.ok) { const body = await response.json().catch(() => null); throw Object.assign(new Error(`Groq transcription failed (HTTP ${response.status}, ${safeCode(body?.error?.code)}).`), { status: response.status, code: safeCode(body?.error?.code), provider: 'groq', model: this.selectedModel }); }
+    if (!response.ok) { const body = await response.json().catch(() => null); throw Object.assign(new Error(`Groq transcription failed (HTTP ${response.status}, ${safeCode(body?.error?.code)}).`), { status: response.status, code: safeCode(body?.error?.code), provider: 'groq', model: this.selectedModel, retryAfterMs: retryAfterMs(response) }); }
     const body = await response.json();
     if (typeof body.text !== 'string' || !body.text.trim()) throw new Error('Groq returned an empty transcript.');
     const segments = Array.isArray(body.segments) ? body.segments.map(item => ({ startMs: Math.round(item.start * 1000), endMs: Math.round(item.end * 1000), text: String(item.text ?? '').trim(), speaker: 'Unknown' })) : [];

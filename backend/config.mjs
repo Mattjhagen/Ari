@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { isIP } from 'node:net';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -77,9 +77,27 @@ export async function loadBackendConfig(path = ENV_PATH, runtimeEnv = process.en
   const researchSourceRegistry = resolve(configuredRegistry || fileURLToPath(new URL('./research/sources.json', import.meta.url)));
   const apiTokenSecret = env.ARI_API_TOKEN_SECRET?.trim() ?? '';
   if (apiTokenSecret && apiTokenSecret.length < 32) throw new Error('ARI_API_TOKEN_SECRET must contain at least 32 characters.');
+  const authMode = env.ARI_AUTH_MODE?.trim() || 'development';
+  if (!['development', 'entra'].includes(authMode)) throw new Error('ARI_AUTH_MODE must be development or entra.');
+  if (runtimeEnv.NODE_ENV === 'production' && authMode !== 'entra') throw new Error('Production backend startup requires Microsoft Entra authentication; development bearer tokens are disabled.');
+  const entra = {
+    enabled: authMode === 'entra',
+    apiAudience: env.ARI_ENTRA_API_AUDIENCE?.trim() ?? '',
+    mobileClientIds: idList(env, 'ARI_ENTRA_MOBILE_CLIENT_IDS'),
+    allowedTenantIds: idList(env, 'ARI_ENTRA_ALLOWED_TENANTS').map(value => value.toLowerCase()),
+  };
+  if (entra.enabled) {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!uuid.test(entra.apiAudience) || entra.mobileClientIds.length === 0 || entra.mobileClientIds.some(value => !uuid.test(value)) || entra.allowedTenantIds.length === 0 || entra.allowedTenantIds.some(value => !uuid.test(value))) throw new Error('Entra authentication requires an API client ID, approved mobile client IDs, and an explicit tenant allowlist.');
+  }
   const configuredJobDirectory = env.ARI_JOB_DIRECTORY ?? '/var/lib/ari/jobs';
   if (!isAbsolute(configuredJobDirectory)) throw new Error('ARI_JOB_DIRECTORY must be absolute.');
   const jobDirectory = resolve(configuredJobDirectory);
+  const cloudProviderCallsEnabled = env.ARI_CLOUD_PROVIDER_CALLS_ENABLED === 'true';
+  const usageNumbers = ['ARI_USAGE_MAX_USD_MICROS', 'ARI_USAGE_ACCOUNT_DAILY_USD_MICROS', 'ARI_USAGE_ACCOUNT_MONTHLY_USD_MICROS', 'ARI_USAGE_ORG_DAILY_USD_MICROS', 'ARI_USAGE_ORG_MONTHLY_USD_MICROS'];
+  const parsedUsage = Object.fromEntries(usageNumbers.map(key => [key, Number(env[key] ?? 0)]));
+  const usageLedgerReady = usageNumbers.every(key => Number.isSafeInteger(parsedUsage[key]) && parsedUsage[key] > 0);
+  if (cloudProviderCallsEnabled && (!usageLedgerReady || !env.ARI_AUTHORIZED_CLOUD_PROVIDERS?.trim())) throw new Error('Cloud provider calls require explicit provider authorization and complete durable usage budget limits.');
   const connectMembershipsByAccount = connectMemberships(env);
   const repositoryRelative = relative(resolve(process.cwd()), jobDirectory);
   if (!repositoryRelative || (repositoryRelative !== '..' && !repositoryRelative.startsWith(`..${sep}`))) throw new Error('ARI_JOB_DIRECTORY must be outside the application repository.');
@@ -111,11 +129,13 @@ export async function loadBackendConfig(path = ENV_PATH, runtimeEnv = process.en
     together: { apiKey: env.TOGETHER_API_KEY?.trim() ?? '', reasoningModel: env.TOGETHER_REASONING_MODEL?.trim() ?? '', transcriptionModel: env.TOGETHER_TRANSCRIPTION_MODEL?.trim() ?? '' },
     fireworks: { apiKey: env.FIREWORKS_API_KEY?.trim() ?? '', reasoningModel: env.FIREWORKS_REASONING_MODEL?.trim() ?? '', transcriptionModel: env.FIREWORKS_TRANSCRIPTION_MODEL?.trim() ?? '' },
     deepgram: { apiKey: env.DEEPGRAM_API_KEY?.trim() ?? '', transcriptionModel: env.DEEPGRAM_TRANSCRIPTION_MODEL?.trim() ?? '' },
-    cloudProviderCallsEnabled: env.ARI_CLOUD_PROVIDER_CALLS_ENABLED === 'true',
+    cloudProviderCallsEnabled,
     providerSmokeAuthorized: env.ARI_PROVIDER_SMOKE_AUTHORIZED === 'true',
     authorizedCloudProviders: new Set(authorizedCloudProviderIds),
     livekit: { enabled: env.ARI_LIVEKIT_ENABLED === 'true', url: env.LIVEKIT_URL?.trim() ?? '', apiKey: env.LIVEKIT_API_KEY?.trim() ?? '', apiSecret: env.LIVEKIT_API_SECRET?.trim() ?? '' },
     apiTokenSecret,
+    authMode,
+    entra: Object.freeze(entra),
     revokedTokenIds: new Set(idList(env, 'ARI_REVOKED_TOKEN_IDS')),
     syntheticProcessingEnabled: env.ARI_SYNTHETIC_PROCESSING_ENABLED === 'true',
     syntheticAccountIds: new Set(idList(env, 'ARI_SYNTHETIC_ACCOUNT_IDS')),
@@ -127,11 +147,14 @@ export async function loadBackendConfig(path = ENV_PATH, runtimeEnv = process.en
     maxRecordingDurationMs,
     maxUploadBytes,
     jobDirectory,
+    usageLedger: usageLedgerReady ? { directory: resolve(env.ARI_USAGE_LEDGER_DIRECTORY ?? join(jobDirectory, 'usage-ledger')), maxUsdMicros: parsedUsage.ARI_USAGE_MAX_USD_MICROS, accountDailyUsdMicros: parsedUsage.ARI_USAGE_ACCOUNT_DAILY_USD_MICROS, accountMonthlyUsdMicros: parsedUsage.ARI_USAGE_ACCOUNT_MONTHLY_USD_MICROS, organizationDailyUsdMicros: parsedUsage.ARI_USAGE_ORG_DAILY_USD_MICROS, organizationMonthlyUsdMicros: parsedUsage.ARI_USAGE_ORG_MONTHLY_USD_MICROS } : null,
+    elevenLabsCostMicrosPerThousandChars: Number.isSafeInteger(Number(env.ELEVENLABS_USD_MICROS_PER_THOUSAND_CHARS)) && Number(env.ELEVENLABS_USD_MICROS_PER_THOUSAND_CHARS) > 0 ? Number(env.ELEVENLABS_USD_MICROS_PER_THOUSAND_CHARS) : null,
     connectMembershipsByAccount,
     availableVoiceIds: (env.ARI_AVAILABLE_VOICE_IDS ?? 'SAz9YHcvj6GT2YYXdXww').split(',').map(value => value.trim()).filter(Boolean),
     developmentVoiceId: env.ARI_DEVELOPMENT_VOICE_ID ?? 'SAz9YHcvj6GT2YYXdXww',
     retentionDays: Number(env.ARI_RECORDING_RETENTION_DAYS ?? 30),
     storageLimitBytes: Number(env.ARI_STORAGE_LIMIT_GB ?? 8) * 1024 ** 3,
+    spokenDebriefEnabled: env.ARI_SPOKEN_DEBRIEF_ENABLED === 'true',
     liveProcessingEnabled: env.ARI_LIVE_PROCESSING_ENABLED === 'true',
   });
 }

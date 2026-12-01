@@ -1,149 +1,209 @@
-# Ari v0.8.0 — Latest Development Handoff
+# Ari v0.8.0 Preview 4 — Development Handoff
 
-> This file contains the latest checkpoint status. The archived Preview 3 report remains version-specific and unchanged. Preview 4 source work is in progress and has not been compiled or archived.
+## Authorized synthetic live-acceptance preflight — 2026-11-30
 
-## Preview 4 implementation update — 2026-11-29
+- Operator explicitly authorized synthetic-only Groq transcription/reasoning and private R2 test operations, with a hard cumulative spend ceiling of USD $1, and authorized a quiet-window backend deployment. No extra approval is needed for that bounded scope.
+- **No live request or upload was made.** The protected environment file is mode `0600`; Groq credential and selected model settings are present. All five required `ARI_USAGE_*_USD_MICROS` limits are absent, `ARI_CLOUD_PROVIDER_CALLS_ENABLED` is unset, and `ARI_AUTHORIZED_CLOUD_PROVIDERS` is empty. The durable SQLite ledger file does not yet exist. The $1 ceilings therefore cannot currently be enforced at runtime; provider gates were left closed. The workspace sandbox permits writes only inside the repository and `/tmp`, so it cannot safely update `/home/matt/.config/ari/backend-dev.env` or administer systemd.
+- Required protected configuration, after the owner updates the file using `sudoedit` (never put the Groq key in a command argument or conversation): set `ARI_USAGE_MAX_USD_MICROS=1000000`, `ARI_USAGE_ACCOUNT_DAILY_USD_MICROS=1000000`, `ARI_USAGE_ACCOUNT_MONTHLY_USD_MICROS=1000000`, `ARI_USAGE_ORG_DAILY_USD_MICROS=1000000`, `ARI_USAGE_ORG_MONTHLY_USD_MICROS=1000000`, `ARI_CLOUD_PROVIDER_CALLS_ENABLED=true`, and `ARI_AUTHORIZED_CLOUD_PROVIDERS=groq`. The configured Groq models/providers already match the selected models. Keep `ARI_LIVE_PROCESSING_ENABLED=false`; existing synthetic processing enablement and account allowlist are present. Leave smoke authorization off; the mobile job route does not require the smoke gate. These limits intersect with the global cumulative cap, so no Ari-ledger request can reserve more than $1 total. The actual provider account may include unrelated usage outside this ledger.
+- Backend API reports **five old synthetic jobs in `retryable_error`, zero active**, each without a persisted transcript, coaching result, scheduled retry or pending provider reservation. A service restart will recover these five jobs; with gates enabled they may consume part of the same $1 Ari budget. Keep gates off until the R2 privacy check is complete and the owner confirms these synthetic jobs may be recovered as part of this bounded run, or have the operator hold them using the existing controlled job workflow. No job or recording was changed or deleted.
+- Pixel 11 package versionCode 22 is installed. Read-only ADB shows no Ari app process, foreground recording service or scheduled Ari job. The package is non-debuggable, so its local database/upload queue and saved audio cannot be inspected through `run-as`; the operator's previously requested local playback verification remains outstanding. No app data was cleared.
+- R2 endpoint/bucket and S3 credentials are present in protected config. Code writes no public ACL and exposes only short-lived signed reads, but that does not establish Cloudflare account-level public access. No Cloudflare dashboard/browser session or Cloudflare API token/account ID is available here; bucket public access (`r2.dev` and custom domains) remains unverified. No R2 request was made. **Do not upload until the owner confirms public access is disabled and object reads require the authenticated Ari path or a signed URL.**
+- The port 8787 endpoint returned 401 for unauthenticated `/healthz`, proving the currently running server does not serve the workspace's new liveness route. No restart/deploy occurred: current backend job recovery would schedule the five retryable synthetic jobs, the private-bucket precondition is unresolved, and the Pixel's local audio playback is not confirmed. Only the authorized R510 development environment was observed; no other host management surface was connected.
+- Previously completed safeguards remain: provider factory paths for Groq STT, reasoning/structured analysis and private chat use durable `budgetGuard`; duplicate/ambiguous calls fail closed; persistent rate-window reservations and bounded 429 scheduling are covered. Latest previously run checks: backend **80/80**, mobile **50/50**, TypeScript, syntax and `git diff --check` passed. No tests were rerun in this preflight. This remains mocked verification, not live acceptance.
+- **Next owner actions (one consolidated set):** (1) unlock Pixel, finish and locally play the synthetic recording, and report whether any local uploads remain; (2) in Cloudflare Dashboard verify the configured R2 bucket has public `r2.dev` access disabled and no public custom domain; (3) add the seven protected values above and preserve mode `0600`; (4) confirm the five old retryable jobs may be recovered within the same $1 test budget. Then the deployment and synthetic end-to-end run can proceed without another spend-authorization request.
+- Preview 4 remains immutable at `ae9caab77f62f9cc04f768706b9cb1de6c29df7b`; no release artifact, tag, branch, signer or APK was changed. Preview 5 candidate remains dirty-source and is not being rebuilt for this backend-only checkpoint. Current worktree remains dirty; no commit/publication occurred.
 
-### Implemented since Preview 3 source checkpoint
+## Provider safeguards continuation — 2026-11-30
 
-- Corrected PTT floor lookup and release to use the shared room key. Added heartbeat lease renewal, server-side expiration revocation, permission grant/revoke sequencing under the file lock, and rollback revocation if floor persistence fails.
-- Added a server-side LiveKit transport adapter. Authenticated room tokens are scoped to the membership-derived room, expire after two minutes, permit subscribe only, and cannot publish data. Floor ownership grants microphone-only publishing; release and expiry revoke it. The server gate requires `ARI_LIVEKIT_ENABLED=true`, credentials and explicit channel memberships.
-- Added a native LiveKit room/audio-session owner. The mobile app connects receive-only, enables microphone only after floor grant, checks the resulting mic publication before showing transmission, and mutes/releases during release, reconnect, app background and teardown. The web adapter reports media unavailable.
-- Added Groq cloud adapters for JSON-mode reasoning and Whisper speech transcription. Analysis uses Ari's existing transcript quote/timestamp validation. Transcription validates audio bounds, aligned segment text and timestamp duration, and marks speaker identity Unknown.
-- Updated publisher policy and provider setup documentation; did not activate publisher image retrieval.
-- Set the next Android release target in `app.json` to versionCode 20. No Preview 4 APK was compiled or installed.
+- Provider execution audit confirmed that configured Groq transcription, structured analysis, private chat and guarded TTS are routed through the persistent `budgetGuard` facade. Legacy direct smoke harnesses are hard-disabled. Missing ledger/context fails closed before provider network access.
+- Improved safeguards: serialize calls per adapter to prevent cross-request usage reconciliation races; include analysis instruction overhead; reserve transcription monetary/audio quota using server maximum accepted recording duration; classify persistent rate exhaustion with bounded retry windows; prevent API retries for a provider result with an uncertain/settled ledger reservation.
+- Verification is mocked: provider-factory HTTP fixtures exercised Groq Whisper, structured reasoning and chat through the actual wrappers; no live API request was made. Persistent free-tier Whisper audio quota and exact $1 startup configuration are tested. A 429 preserves the recording and persists retry time.
+- Latest full checks: backend **80/80**, mobile **50/50** (17 suites), TypeScript passed, `git diff --check` passed.
+- Protected env file is present with mode `0600`; Groq and R2 settings present (values not exposed). All five monetary cap variables remain absent; global cloud gate, provider allowlist, smoke gate and live processing remain disabled.
+- R2 adapter writes without public ACL and returns short-lived signed reads, but account-level bucket public-access settings were not remotely verified. No R2 object operation was made.
+- The requested explicit authorization for a single synthetic-only R2/Groq test under a $1 provider ceiling is pending. Running server still requires a controlled quiet-window deployment before workspace safeguards can serve requests. Pixel audio finalization and iOS physical acceptance remain open as documented below.
+- Read-only Pixel status check now shows the screen unlocked and no active `AudioRecordingService`; this only confirms the service stopped. The resulting file's persistence, integrity, indexing and playback have not been inspected or verified.
 
-### Verification
+## Latest stabilization continuation — dual-platform field beta (2026-11-30)
 
-- `npm run typecheck`: passed.
-- Mobile Jest: 48 tests passed (16 suites).
-- Backend Node suite: 60 tests passed. The new LiveKit/Groq unit tests use mocks; no external LiveKit, Groq, Gemini, storage or voice-provider request was made.
-- `git diff --check`: passed.
-- Targeted secret/infrastructure-pattern scan: 103 changed text files scanned, zero matches for common API-key/token/private-key patterns, private Tailscale host, LAN IPv4 address, or absolute developer home path. Gitleaks/TruffleHog are unavailable; full Git-history scanning was not performed, so this is not a comprehensive secret-scan clearance.
-- No Preview 4 Android build or physical install was attempted. A clean reviewed commit is a prerequisite under the current release directive.
+- Stable Preview 4 remains unchanged: `release/v0.8.0-preview.4` at `ae9caab77f62f9cc04f768706b9cb1de6c29df7b`. No commit, push, tag movement, release upload, APK rebuild, backend restart, systemd migration, R2 operation, live Groq generation/transcription request, or iOS branch change occurred in this continuation.
+- The workspace remains dirty with pre-existing development changes plus a new shared contract and mocked pipeline test. Do not stage wholesale. Preview 4 and both existing Preview 5 candidate APKs are preserved. Candidate r1 remains versionCode 22, SHA-256 `ba01c6ff4358fc6198b6c22f0399aad53d0fec92ba1ecd510e0c090952cd8106`, built from dirty source and not a releasable acceptance artifact.
+- Added [SHARED-BACKEND-API-CONTRACT.md](SHARED-BACKEND-API-CONTRACT.md), documenting current auth/session behavior, recording upload/status/history/retry/delete, private signed audio access, capabilities, Intel, status/errors, synthetic-only policy, recovery, mobile requirements, and deployment caveats. Contract is verified against the current route implementation and Android API client; the Mac iOS branch has not been inspected or tested against it.
+- Added `backend/tests/pipeline-e2e.test.mjs`. It drives an authenticated synthetic audio fixture through API upload, checksum-verifying mocked private storage, processing worker, mocked Groq-labeled transcription/analyzer, durable job retrieval, idempotent duplicate upload, and account-isolation check. It is mocked acceptance, not real R2/Groq operation.
+- Current backend suite: **75/75 passed**, including the integrated mocked pipeline test. No live provider or external storage requests were made. Previously reported mobile 50/50 and TypeScript pass apply to the prior checkpoint; rerunning them after the latest backend/test changes is pending.
+- Protected Groq key presence and configured models were verified without revealing values; the selected reasoning and transcription model identifiers appeared in the authorized account model list. This is model discovery only. Provider authorization and live processing remain disabled; ledger monetary caps are not configured. No live inference, R2 write, provider spend, or cost estimate is claimed.
+- Backend remains owned by the existing `ari-backend` tmux session on loopback port 8787. Current process returned 401 for `/healthz` although current route source implements minimal public liveness; deployment/restart is needed to align it. No migration or restart was attempted. Systemd migration still requires an approved quiet window and active-job check.
+- **Urgent physical recording state:** the paired Pixel 11 has a real test recording still active after the screen-lock test. Foreground microphone service persisted, but recording finalization, local encryption/index persistence, file integrity, and playback remain unverified. The phone is locked; Ari's stop service is non-exported and rejected ADB stop requests. Do not force-stop or clear data. Owner must unlock the Pixel and tap **End recording**, then verify the saved recording/playback before any new capture.
+- Field beta remains **NO-GO for real customer capture/cloud coaching** until that recording is safely finalized and verified, live data scope/consent is authorized, durable budget limits and a numeric spend authorization are established, and real R2/Groq end-to-end acceptance passes. Existing current backend allowlist/process gates permit synthetic processing only; do not claim customer field workflow is ready.
+- Cross-platform status: this shared contract is available to the Mac session at [SHARED-BACKEND-API-CONTRACT.md](SHARED-BACKEND-API-CONTRACT.md). Both clients are not yet accepted. iOS implementation and physical acceptance remain owned by the separate Mac session; no iOS branch was touched.
+- Session report: [DEVELOPMENT-SESSION-REPORT-2026-11-30-r2.md](DEVELOPMENT-SESSION-REPORT-2026-11-30-r2.md).
 
-### Current blockers and accurate status
-
-- **Ari Connect is not yet operationally verified.** Protected LiveKit configuration was checked by presence only: the URL/key/secret variables are set; `ARI_LIVEKIT_ENABLED` and `ARI_CONNECT_MEMBERSHIPS_JSON` are unset. No hosted request occurred. No two-client session, remote audio, current-speaker identity, Bluetooth routing or Android interruption behavior was physically tested. The floor controller remains single-instance file-backed.
-- **Cloud intelligence remains unavailable.** Gemini's previously authorized generation attempts timed out. Do not repeat. The Groq adapter is implemented but `GROQ_API_KEY` is absent. No Groq call, account model discovery, transcription or coaching pipeline was run. Global cloud gates and allowlist remain unset/disabled. Groq request costs remain unpriced inside Ari, so the missing durable pre-call spend reservation/account cap independently blocks outbound calls pending operator decision.
-- **Authentic Intel image use remains 0% policy-authorized** (0/3 configured publishers). Category fallback imagery supplies the visual path. The publisher-specific rights/attribution checklist is in `backend/research/IMAGE-PUBLISHER-REVIEW.md`.
-- **Source provenance gate is blocked.** Branch `main`, HEAD `7ec1121d75cd2670841ef1cbcc01b54eb89c3597`; workspace is dirty. `.git` is not writable in this execution environment. No Preview 4 commit, APK or checksum exists. No release build was run from dirty source. `PREVIEW4-STAGING-MANIFEST.txt` enumerates 107 candidate pathspecs; it excludes `artifacts/**`, the older unreviewed `DEVELOPMENT-HANDOFF.md`, and unused Ollama/local Whisper runner files.
-- Gitleaks/TruffleHog are not installed. `git diff --check` is clean, but complete secret/history scanning remains unverified. Existing Preview 3 and earlier archives are preserved.
-
-### Operator actions required before further acceptance
-
-1. For cloud intelligence: obtain/authorize a Groq account and key, approve synthetic-only provider transfer and specify a numeric spend ceiling. First implement persistent request reservation and budget enforcement, then validate the account model and run only the explicitly approved bounded test. See `AI-PROVIDER-STANDARD.md`.
-2. For PTT: authorize a synthetic test channel and two authenticated test clients, approve use/terms/spending for the existing LiveKit account, then set the gate/membership in protected backend configuration in coordination with the active backend operator. Do not expose credentials or restart the running service during active work.
-3. For Preview 4: reconcile and review the dirty source set, install/use an approved secret-history scanner, stage only an explicit sanitized manifest in a Git-writable operator workspace, commit, then build from a clean isolated checkout of that full commit.
-
----
-
-## Previous archived checkpoint — Ari v0.8.0 Preview 3
-
-**Checkpoint classification:** Partial development checkpoint. Cloud intelligence and real-time PTT media remain unavailable and are not represented as working.
+**Checkpoint classification:** Partial development checkpoint. The reviewed source and Android package are verified. Live cloud intelligence and two-client Ari Connect are not operationally accepted.
 
 ## Executive summary
 
-Preview 3 implements the Ari Connect orb-mode and floor-control foundation, carries the LiveKit native SDK dependencies/configuration, and preserves truthful provider-unavailable behavior. Intel story rendering uses publisher imagery only when a publisher-specific policy authorizes it; otherwise it renders labeled category artwork. This checkout currently authorizes no publisher images.
+Preview 4 was built from the published source checkpoint `ae9caab77f62f9cc04f768706b9cb1de6c29df7b`, which matches both `release/v0.8.0-preview.4` and `v0.8.0-preview.4` on `origin`. No tag was moved and no new GitHub release was created. Android compilation succeeded, and the APK was installed in place on the paired Pixel without clearing app data.
 
-Android compilation and physical Pixel installation succeeded. The signed APK is version 0.8.0, versionCode 19, package `com.mmg.field.dev`, and displays `Ari Ai`. The certificate SHA-256 matches Preview 2. Existing data was preserved by in-place installation.
+The mobile UI, Connect-mode transitions, empty/error states, LiveKit client/server code and Groq adapters are present. The Pixel currently has no authorized Connect destinations; its UI correctly reports disconnected and voice transport unavailable. Groq credentials and outbound-call authorization are absent. Therefore no live cloud inference or two-client media acceptance is claimed.
 
-This is not a verified cloud-intelligence release: the bounded Gemini generation calls both timed out without returning outputs; no transcript or coaching result was produced. Ari Connect has no LiveKit room/media session configured.
+## Source and build provenance
 
-## Changes and implementation
+- Git commit: `ae9caab77f62f9cc04f768706b9cb1de6c29df7b`
+- Published branch/tag: `release/v0.8.0-preview.4` / `v0.8.0-preview.4` (both resolve to the commit above)
+- Build source: clean `git archive` export of that exact commit at `/tmp/ari-v08-preview4-ae9caab/src`; Expo Android prebuild generated native project files in the isolated export.
+- Build toolchain: Node 22.23.5, npm 10.9.9, OpenJDK 17.0.21.1, Expo SDK 54, React Native 0.81.5, Gradle 8.14.3, Android Build Tools/compile SDK 36, NDK 27.1.12297006.
+- `package-lock.json` SHA-256: `7b8361bea472d5062a2495989638b9be0012420cc345b6ea99c620aff98e0fc5`.
+- The build reused the existing SDK, NDK and Gradle caches. The isolated source export used the existing workspace `node_modules` through a temporary symlink; dependencies were not freshly restored with `npm ci`. The source commit is exact, but the build environment was not fully hermetic.
+- The older `main` branch is divergent. It was not merged, rebased, reset or pushed. The separate iOS development branch was not modified.
+- Untracked Ollama/local runner files in the shared workspace were excluded. The committed source and the complete mobile/backend test suites ran without those files; they are not runtime/test requirements for this checkpoint. A dormant, separately committed local transcription adapter test remains in the suite; commercial provider selection rejects local inference.
 
-### Ari Connect
+## Android artifact verification
 
-- Added horizontal swipe mode switching on the Today orb. Right-to-left changes the existing particle orb to amethyst Connect mode; left-to-right returns to gold Intelligence mode. The gesture is blocked while a sales recording is active.
-- Added destination selection UI, hold-to-request-floor, release-to-release, and safe release on interruption/background/unmount. The hold gesture does not open the microphone.
-- Added truthful disconnected/connecting/ready/transmitting/receiving/busy presentation. Without a configured authorized destination and voice transport, the UI reports unavailable/disconnected and does not claim transmission.
-- Added authenticated backend destination/status and floor request/release routes. Membership is resolved by server configuration; transmit routes require a separate scope. Floor ownership is exclusive per configured room, uses a bounded lease, and supports explicit/expiry release.
-- Added unit coverage for floor contention, expiry, room collision across destination IDs, membership checks, API scope/auth and unavailable transport.
-- Added Expo 54-compatible LiveKit React Native/WebRTC dependencies and native config plugin. These compile into the APK. A LiveKit room, token service, audio publication/subscription and two-client session are not implemented or verified. No LiveKit provider was activated or contacted.
-- The floor lock/state implementation is a single-backend-instance development foundation; it needs shared transactional persistence/distributed locking before horizontal production deployment.
-
-### Intel imagery and editorial experience
-
-- The backend parser supports RSS media content/thumbnail, image enclosures, embedded feed image metadata, and policy-authorized Open Graph/Twitter/JSON-LD metadata. URL checks include public-address restrictions, redirect revalidation and content constraints. The ingestion path does not proxy/copy image bytes.
-- Publisher policy and attribution/provenance are represented in the source registry. Existing editorial featured story, compact story thumbnail, article detail header, dark/light styling, image cache behavior and labeled category artwork remain in place.
-- Reviewed configured publishers: TechCrunch, Broadband Breakfast and NASA. All three have image retrieval disabled in `backend/research/sources.json`; image hosts and metadata permissions are not approved. Therefore configured expected authentic publisher image coverage is **0%** and category fallback coverage **100%** for those sources. This is a registry estimate, not a separate live-feed percentage measurement.
-- Added `backend/research/IMAGE-PUBLISHER-REVIEW.md` with required rights evidence, approved host list, attribution and cache policy before enabling imagery. The physical Pixel showed labeled “Illustrative category artwork” in feed and story detail; no unrelated photographs were fabricated.
-- Existing live RSS articles continue to display. Story detail clearly states that AI summary/story answers are unavailable and that publisher description is not Ari analysis.
-
-### Gemini bounded diagnostic
-
-- Google documentation and account metadata were checked for `gemini-3.8-flash`. Model metadata/listing returned HTTP 200, lists `generateContent` and `countTokens`, with 1,048,576 input and 65,536 output token limits. This confirms account-visible model metadata, not successful generation.
-- Pricing was checked against [Google's Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing.md), and audio input support against [Google's audio guide](https://ai.google.dev/gemini-api/docs/audio). Model documentation is at [Gemini models](https://ai.google.dev/gemini-api/docs/models). Pricing used for the diagnostic was the standard-tier estimate recorded there, valid through 2026-12-31.
-- Two single-attempt synthetic requests ran with automatic fallback disabled: one structured reasoning prompt and one 16.16-second synthetic Flite WAV transcription. Each had a 20-second deadline, bounded input/output/audio size, and a pre-reserved $0.05 envelope; cumulative authorization ceiling was $0.10.
-- Both requests timed out at 20 seconds. No response, transcript, structured JSON, evidence, coaching or provider usage metadata was returned. Token-count preflights returned 412 reasoning tokens and 582 transcription tokens. Estimated worst-case usage under configured token caps was $0.004176 total; actual billed usage is unknown because Google returned no usage metadata. The reserved envelope remaining was $0.05; do not interpret this estimate as a provider invoice.
-- Gemini account authorization gates were restored to their original disabled state after the test. Real-customer processing remains disabled. No automatic fallback, R2, ElevenLabs or LiveKit operation occurred.
-- Do not retry these same diagnostics. Cloud inference remains blocked by request timeouts even though the model is discoverable. An alternative cloud provider requires explicit account/credential and spending authorization.
-
-## Physical Pixel 11 verification
-
-Device selected explicitly as `[private wireless device address]` (duplicate ADB transport existed for the same Pixel). `adb install -r` succeeded; no uninstall/data clear occurred.
-
-Verified on device:
-
-- Application launches as `Ari Ai`; installed package reports `com.mmg.field.dev`, versionCode 19. Pixel launcher search/app drawer showed the gold four-point star icon and exact `Ari Ai` label.
-- Gold Today orb rendered with dense particles.
-- Right-to-left swipe over orb changed it to the purple Ari Connect orb; screen said disconnected/unavailable and showed no authorized channels.
-- Left-to-right swipe returned to Intelligence; this gesture did not start transmission.
-- Intel displayed live cached articles with labeled category fallback artwork. Story detail displayed the fallback, publisher/date, readable action labels, original-source action and honest AI-unavailable message.
-- Intel list was scrolled to its end; last article content could be brought above the fixed navigation dock.
-- Coaching and Settings screens opened. Settings was scrolled through voice and privacy sections above the dock.
-
-Not physically verified in this pass: press/hold and floor lifecycle on a configured authorized channel (none available), actual PTT audio, background recording notification actions, recording-to-cloud processing, Light/System appearance, enlarged text, landscape, split screen, tablet/iOS configurations, and actual licensed publisher photography. The installed service was not restarted; newly added backend routes were tested automatically but not activated against the already-running service. Pixel configuration was left unchanged: 1080×2424 display, density 420, font scale 1.0.
-
-Screenshots used for review remain in `/tmp` and are not included in release assets.
-
-## Automated tests and build
-
-- Mobile Jest: **48 tests passed, 16 suites**.
-- Backend Jest suite: **48 tests passed, 16 suites**.
-- `npm run typecheck`: passed.
-- `git diff --check`: passed.
-- Android: `assembleRelease` succeeded (685 tasks; 661 executed, 24 up-to-date). First offline attempt failed because eight LiveKit artifacts were uncached; online Gradle resolution of declared public build dependencies then succeeded. Kotlin daemon could not write its marker under the read-only home; Gradle used fallback compilation successfully.
-- Build used Expo SDK 54, Gradle 8.14.3, Android Build Tools/compile target 36, NDK 27.1.12297006. An isolated source snapshot was built under `/tmp/ari-v08-preview3-build/src`; it reused the workspace `node_modules` symlink and the isolated SDK/Gradle caches.
-
-## APK verification
-
-- APK: `artifacts/releases/ari-v0.8.0-preview.3.apk`
-- Checksum: `artifacts/releases/ari-v0.8.0-preview.3.apk.sha256`
-- Size: **149,576,931 bytes**
-- SHA-256: `66a9a50719c8a644c869679df25a405e3158d7bdafc2685cfbac1536deba7166`
+- APK: `artifacts/releases/ari-v0.8.0-preview.4.apk`
+- Checksum: `artifacts/releases/ari-v0.8.0-preview.4.apk.sha256`
+- Size: 150,007,591 bytes
+- SHA-256: `70f6a4b4c4e5605b520e8eb310df1089ae90868fe78c858dc52ec45f8634e2bf`
 - Package: `com.mmg.field.dev`
-- Version: `0.8.0`; versionCode **19**
-- Display label: `Ari Ai`
-- Embedded bundle: `assets/index.android.bundle` present (4,195,012 bytes)
-- Signing: Android debug/development certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c`; matches archived Preview 2.
-- Checksum verification from artifact directory: `sha256sum -c ari-v0.8.0-preview.3.apk.sha256` → `OK`.
+- Version: `0.8.0`; Android versionCode: `20`
+- Display name: `Ari Ai`
+- Embedded JS bundle: `assets/index.android.bundle`, 4,625,672 bytes
+- APK signature verification passed. Certificate SHA-256 `fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c` matches Preview 3.
+- `sha256sum -c ari-v0.8.0-preview.4.apk.sha256` returned `OK` from `artifacts/releases/`.
+- Android compilation: `assembleRelease` succeeded; 685 tasks (661 executed, 24 up-to-date) in 16m57s. Gradle logged dependency deprecation warnings and Kotlin daemon marker failures caused by the read-only home; fallback compilation completed successfully.
+- APK package/version/label, embedded bundle, certificate continuity and checksum were verified before installation.
 
-This is development-signed, not production/Play signed.
+## Automated verification
 
-## Source provenance and review
+- TypeScript: `tsc --noEmit` passed.
+- Mobile Jest: 48 passed, 16 suites.
+- Backend Node tests: 56 passed, 0 failed. The earlier in-progress handoff said 60; the exact committed suite run for this build reports 56, so 56 is authoritative.
+- Gitleaks scanned a clean export of committed source with `--no-git --redact`: 0 findings. This does not scan Git history or untracked local files.
+- No real Groq, Gemini, LiveKit, R2, ElevenLabs or other external provider request was made.
 
-- Workspace HEAD at build checkpoint: `7ec1121d75cd2670841ef1cbcc01b54eb89c3597`.
-- The workspace was dirty (110 changed/untracked top-level paths reported by `git status --short`). The APK was built from a sanitized isolated copy of that dirty workspace, not from a clean Git commit. Exact APK-to-commit correspondence is therefore **not claimed**.
-- The SHA-256 of the sorted per-file manifest for the source directories copied into the build was `385f3c60dd9c23e0208571ed1743a89ef42b82eb2138c0b99dd51d2335dcc164`; the manifest remains at `/tmp/ari-v08-preview3-source-files.sha256` for local review.
-- `.git` is not writable in this sandbox. No commit, push or GitHub release was made. A targeted source scan for common Google/OpenAI/ElevenLabs credential shapes found no matches. The APK bundle heuristic flagged one 65-character `xi-…` match; context identified it as a concatenated Expo icon glyph-name catalog, not an API credential. Gitleaks is unavailable here, and a full Git-history scan was not performed. Generated APKs, caches, private references/screenshots, local config and secrets must not be staged blindly. Review `git status --short`, run approved secret/history scanning, then stage only reviewed source/docs/tests and release artifacts from an authorized Git workspace.
-- Prior release archives remain intact.
+## Physical Pixel acceptance
 
-## Remaining blockers
+Device: Pixel 11, explicitly selected wireless ADB transport; a duplicate transport was present. Observed display was 1080×2424, density 420 dpi, system font scale 1.0. Device was awake and unlocked. No device display or accessibility setting was changed.
 
-1. Gemini generation requests timed out; no genuine cloud transcription, reasoning or evidence-based coaching was produced. Keep global/live processing disabled.
-2. No approved/authorized cloud provider configuration beyond the bounded diagnostic. Alternative provider setup needs credentials and explicit spending approval.
-3. Intel publisher imagery permissions are unconfirmed for every configured source; all currently use labeled fallback artwork.
-4. LiveKit transport/session and authorized memberships are unavailable. Ari Connect is a tested UI and server-floor foundation, not a working voice communication service.
-5. Current Connect floor state is not suitable for multi-instance production deployment.
-6. Physical acceptance remains partial; see the untested checklist above.
-7. Source was dirty and GitHub publication was not authorized/performed.
-8. No production signing, enterprise entitlement service, iOS build, or production security/compliance acceptance.
+Verified after `adb install -r` (successful; no uninstall or data-clear command was used):
 
-## Next steps
+- Installed package `com.mmg.field.dev`, versionCode 20, versionName 0.8.0.
+- App launched to Today; the synthetic-only recording disclaimer and navigation dock were visible.
+- Launcher drawer showed the gold four-point star and label `Ari Ai`.
+- Right-to-left orb swipe entered the purple Ari Connect screen; left-to-right returned to the gold Ari Intelligence screen. The app did not display an active transmission.
+- Intel, Coaching and Settings screens opened. Intel showed cached article cards and labeled category artwork; the feed was scrolled to its end and the publisher section remained above the navigation dock. Coaching presented an honest no-results state; Settings showed appearance controls. These were spot checks at the existing dark/system configuration, not a complete responsive/accessibility audit.
+- The Connect screen reported “Disconnected,” voice transport unavailable and no authorized channels. No microphone publication was attempted.
+- App process remained in the foreground. Sampled logcat contained no fatal exception or `ERR_USING_RELEASED_SHARED_OBJECT` during these checks.
 
-- Obtain approval and secure credentials/credits for one cloud reasoning and transcription provider; establish bounded per-request and account-level spending controls before testing.
-- Do not activate publisher images without written rights/policy evidence per source; maintain fallbacks meanwhile.
-- Configure an authorized Connect destination, server membership, LiveKit project/credentials and short-lived scoped token service only after operator approval; then perform two-client synthetic tests.
-- Reconcile the dirty source tree with Work, run secret/history scanning, create a reviewed commit, and publish only after operator review.
-- Continue physical accessibility and recording acceptance without clearing data or claiming untested configurations.
+Not verified physically: authorized channel selection, hold-to-transmit, actual PTT audio, two-client contention, incoming audio, route/Bluetooth behavior, interruption/background behavior, recording/transcription/coaching pipeline, article detail, light appearance, enlarged text, landscape/tablet/split-screen, and saved-recording integrity beyond the fact that app data was not cleared. A LiveKit destination and second authenticated client were not configured. Screenshots remain under `/tmp` and are not release assets.
+
+## Cloud intelligence status and operator setup
+
+Groq reasoning and transcription adapters are implemented and mock-tested. The official Groq catalog currently lists `openai/gpt-oss-20b` at $0.075 per million input tokens and $0.30 per million output tokens, and `whisper-large-v3-turbo` at $0.04 per audio hour; the speech-to-text docs also list the model as supported. This confirms public catalog status only, not account-specific access or pricing. Runtime credentials are absent; cloud gates and provider allowlist are disabled/empty. Gemini generation is not retried. Cost reservation/account-level spend enforcement for Groq is not implemented, and provider timeout charges may be unknown. **Do not enable outbound calls until the operator supplies an approved numeric test ceiling and a durable cost reservation is implemented.** No live transcript, reasoning, coaching, article summary or TTS result exists from this build. Sources: [Groq model catalog and pricing](https://console.groq.com/docs/models), [Groq speech-to-text models and pricing](https://console.groq.com/docs/speech-to-text).
+
+For eventual protected configuration, the backend operator can edit the owner-only backend environment file with an owner-only editor (for example, `sudoedit`; do not put a key in shell arguments or history). Set the backend-only values after account/model approval:
+
+```dotenv
+GROQ_API_KEY=<enter privately>
+GROQ_REASONING_MODEL=openai/gpt-oss-20b
+GROQ_TRANSCRIPTION_MODEL=whisper-large-v3-turbo
+GROQ_TIMEOUT_MS=30000
+GROQ_MAX_OUTPUT_TOKENS=1200
+ANALYSIS_PROVIDER=groq
+TRANSCRIPTION_PROVIDER=groq
+CHAT_PROVIDER=groq
+ARI_CLOUD_PROVIDER_CALLS_ENABLED=false
+ARI_AUTHORIZED_CLOUD_PROVIDERS=
+ARI_LIVE_PROCESSING_ENABLED=false
+```
+
+The supported IDs and listed rates were confirmed against Groq documentation on 2026-11-30. Account-specific availability/pricing must still be checked before use. Credentials alone do not authorize requests. No live processing or paid requests are approved by this report.
+
+## Ari Connect status and operator setup
+
+Server LiveKit URL/key/secret presence was checked without reading or disclosing their values. `ARI_LIVEKIT_ENABLED` is not enabled and `ARI_CONNECT_MEMBERSHIPS_JSON` is absent. The private backend health probe returned HTTP 502; its service was not restarted. No external LiveKit operation was attempted. Floor arbitration tests pass, but the current floor lease persistence is file-backed and single-instance only.
+
+To prepare a controlled test, the operator must first authorize the LiveKit service/terms and synthetic two-client test, confirm any spend/credits, and coordinate with the backend operator. Then configure `ARI_LIVEKIT_ENABLED=true` and a server-only membership map with the same synthetic room for exactly two approved authenticated test account IDs, for example:
+
+```dotenv
+ARI_CONNECT_MEMBERSHIPS_JSON={"synthetic-pixel-account":[{"id":"preview4-private-test","label":"Preview 4 synthetic test","kind":"group","room":"ari-preview4-private-test"}],"synthetic-mac-account":[{"id":"preview4-private-test","label":"Preview 4 synthetic test","kind":"group","room":"ari-preview4-private-test"}]}
+```
+
+The example identifiers are placeholders, not existing accounts or authorization. Issue each test identity a short-lived authenticated mobile token using the operator-controlled backend token issuer only after membership config is approved. Do not put the LiveKit API secret in either client. No browser PTT client is included in this source checkpoint: the mobile shared web adapter reports media unavailable. A browser client must use a bundled, reviewed LiveKit JS SDK and authenticated backend room-token/floor routes; it must not mint room tokens itself. Do not restart the active backend until the backend operator confirms it is safe and has accounted for active jobs.
+
+After the approved configuration is loaded by the backend operator (and only once a safe service restart/reload is coordinated), the existing development issuer accepts the configured account IDs. From an operator shell with the protected backend environment loaded, `umask 077; npm run api:token -- synthetic-pixel-account > /tmp/ari-pixel-test.token` and `umask 077; npm run api:token -- synthetic-mac-account > /tmp/ari-mac-test.token` create owner-only development bearer-token files; never print or commit them, and remove them after the controlled test. These development bearer tokens currently have an eight-hour lifetime and are not a production authentication design. The authenticated Mac browser client itself remains an implementation blocker; there is no verified client to consume the second token in this checkpoint.
+
+## Intel imagery
+
+The configured publisher policy review currently authorizes image reuse for 0 of 3 configured publishers (0%). Category artwork is the approved fallback when source imagery is not authorized. The Pixel rendered article visuals from cached content, but this check did not establish each image’s rights, origin or attribution. Do not report those cached visuals as authorized authentic publisher coverage. Live image ingestion/rights acceptance and detail-page verification remain pending; backend HTTP 502 prevented live service validation.
+
+## Security and data boundaries
+
+- No provider secret or signing private key is included in this report or APK.
+- Gitleaks covered the committed source export only, with no findings; Git history and external protected configuration were not scanned.
+- No real customer recording, transcript or private reference screenshot was used in provider testing; no provider call was made.
+- No backend process/configuration, R2, LiveKit room, production service or paid account was modified.
+- Android app data was not cleared. Android in-place installation preserves the package/signing identity; individual stored recording contents were not audited in this acceptance pass.
+- Development signing is not Google Play signing. iOS was not built or tested.
+
+## iOS native controls requests
+
+The iOS requests for Home Screen Quick Actions and Action Button/App Intents/Quick Capture with an ActivityKit recording Live Activity arrived after this Android artifact was built from the reviewed commit. They are not included in this APK or source checkpoint. Preserve the separate iOS development branch and implement there with durable Expo config/native Swift integration, one native recording-session owner, permission/consent safeguards and honest OS-availability fallbacks. Combine them with native permission onboarding in the next iOS build. This Linux build host has no Xcode acceptance evidence; no iPhone/iOS compilation, Action Button, Live Activity, Dynamic Island or background recording behavior is claimed.
+
+Apple's current documentation lists `AudioRecordingIntent` from iOS/iPadOS 18 and requires an active Live Activity for the entire recording; without it the system stops recording. Apple's PushToTalk framework supplies system channel UI and lifecycle, while the app supplies its communication backend/audio transport. Its channel join requires foreground execution and explicit user interaction; the APNs PTT token is ephemeral and active while joined. Treat capabilities, provisioning/APNs and physical acceptance as separate requirements. References: [AudioRecordingIntent](https://developer.apple.com/documentation/appintents/audiorecordingintent), [ActivityKit Live Activities](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities), [Push to Talk](https://developer.apple.com/documentation/pushtotalk), [Creating a Push to Talk app](https://developer.apple.com/documentation/pushtotalk/creating-a-push-to-talk-app/).
+
+## Adaptive and foldable acceptance standard
+
+The permanent adaptive/foldable requirement also arrived after this APK's source commit. The durable requirements are now documented in `FOLDABLE-DEVICE-STANDARD.md` and updated in `RESPONSIVE-DESIGN-STANDARD.md`, `CROSS-PLATFORM-STANDARD.md`, `ACCEPTANCE.md`, `AGENTS.md` and `ROADMAP.md`. These post-checkpoint documentation edits are not part of the APK source commit. Preview 4 acceptance was one Pixel 11 configuration only; there was no foldable, tablet, DeX, resizable-window, iPad multitasking or iOS test. No such support is claimed.
+
+## Remaining acceptance blockers
+
+1. Backend returned HTTP 502 at the original Preview 4 probe. In the post-checkpoint update, operator confirmed restoration and Intel sync, and the authenticated local capability route returned HTTP 200. A coordinated systemd migration remains pending.
+2. Obtain Groq account/key, explicitly authorize synthetic provider/data transfer and a numeric ceiling; implement durable reservation/enforcement before outbound usage.
+3. Configure an approved LiveKit synthetic room/membership and two authenticated test clients; build/authorize a browser client, then verify actual two-way audio and floor contention.
+4. Complete recording → cloud transcription → validated evidence/coaching → original segment playback → persistent History reopen with synthetic data only.
+5. Approve publisher-specific image rights/host/attribution policies and measure actual authentic image coverage.
+6. Perform remaining Pixel acceptance: active recording/playback preservation, article detail, light/high-contrast and font scaling, keyboard, audio interruption/routing and responsive scrolling. No non-Pixel/iOS configuration is physically verified.
+7. Review and publish these APK/checksum/handoff assets to the already-existing GitHub prerelease using the operator-approved command; this environment has not uploaded or modified release assets.
+
+## Upload command for the existing GitHub release
+
+After operator review, attach (do not recreate or overwrite the tag) with:
+
+```sh
+gh release upload v0.8.0-preview.4 \
+  artifacts/releases/ari-v0.8.0-preview.4.apk \
+  artifacts/releases/ari-v0.8.0-preview.4.apk.sha256 \
+  artifacts/releases/ari-v0.8.0-preview.4-DEVELOPMENT-HANDOFF.md
+```
+
+No GitHub assets were uploaded by this build process.
+
+## Post-Preview 4 backend checkpoint — 2026-11-30
+
+This addendum describes changes after the committed APK source; it does not change or re-identify the Preview 4 binary. Operator reports the shared backend was restored and Intel synced on iPhone. A short-lived development token was created only in process from the protected configuration; authenticated `GET /v1/intelligence/capabilities` returned HTTP 200 and cloud processing remained disabled. An unauthenticated API request returned 401 as expected.
+
+Added a minimal unauthenticated `/healthz` liveness endpoint, backend regression test, systemd unit and periodic health-check examples, and an operator migration runbook. The unit examples pass `systemd-analyze verify`. Nothing was installed, enabled, restarted or transitioned: `ari-backend` tmux remains in place. The new route is not active in that running process until a coordinated restart. The runbook retains the existing job data directory and prohibits running both service owners on the same port.
+
+Post-change backend suite: 61 passed, 0 failed. `npm run typecheck`, `node --check backend/server.mjs`, `git diff --check`, and `systemd-analyze verify` passed for the prepared units. No APK build was run. Groq remains unconfigured (credential/model absent), unauthorized and unused; LiveKit credentials are present but its enable flag/memberships remain absent, so no transport or two-client audio was tested. The artifact-immutability standard was added to `AGENTS.md` and `RELEASE-WORKFLOW.md`. These changes are uncommitted and are not part of source commit `ae9caab77f62f9cc04f768706b9cb1de6c29df7b` or the Preview 4 APK.
+
+To prepare Groq without activating requests, use an owner-only editor (`sudoedit /home/matt/.config/ari/backend-dev.env`) to configure the server-side key, explicitly verified model IDs, and `ANALYSIS_PROVIDER=groq`, `TRANSCRIPTION_PROVIDER=groq`, `CHAT_PROVIDER=groq`. Keep `ARI_CLOUD_PROVIDER_CALLS_ENABLED=false`, the provider allowlist empty, and live processing disabled. Activation additionally requires durable request-level spend reservation and an explicit numeric operator spend authorization; neither is established here. Never pass the key on a command line or into the app bundle.
+
+## Field-beta stabilization checkpoint — 2026-11-30
+
+- **Release preservation:** Preview 4 remains on `release/v0.8.0-preview.4`, commit `ae9caab77f62f9cc04f768706b9cb1de6c29df7b`. No Git commit, publication, backend restart, signing change, or data clear occurred. Local field candidate: Preview 5 revision 1, versionCode 22, package `com.mmg.field.dev`, SHA-256 `ba01c6ff4358fc6198b6c22f0399aad53d0fec92ba1ecd510e0c090952cd8106`. It was built from a dirty workspace; exact source commit correspondence is unverified. The earlier versionCode 21 APK is retained separately.
+- **Android fix/verification:** corrected revision adds `POST_NOTIFICATIONS` and `FOREGROUND_SERVICE_MICROPHONE` to Expo and native Android configuration. Built manifest contains both plus `RECORD_AUDIO`; APK verification and signer continuity pass. In-place Pixel 11 installation succeeded without clearing data. The consent flow was shown, notification permission granted, and a real recording/Android microphone foreground service started. The recording remained active through a two-minute locked-screen interval. The device remains keyguard-locked; the non-exported service correctly rejected an external ADB stop. The recording is not yet confirmed finalized, encrypted, indexed locally, or playable. This is not successful durable-record acceptance.
+- **Tests:** mobile Jest 50/50; backend Node tests 73/73; TypeScript and `git diff --check` passed. Entra tests use generated local RSA fixtures and mocked Microsoft metadata. No live Microsoft sign-in occurred.
+- **Authentication:** an opt-in Entra v2 access-token validator was added (RS256, Microsoft JWKS, exact API audience, issuer/tid, exp/nbf, delegated scope, authorized mobile client, explicit tenant allowlist, stable `tid:oid`). Login alone grants no product entitlement: without an authoritative entitlement resolver, only `/v1/session` identifies an account and product routes fail closed. Development auth remains the default; production rejects development auth. Native MSAL, secure platform token flow, persistent organization/member/subscription records and provisioning tools are incomplete. Running backend was not restarted.
+- **Field acceptance:** no R2 upload, Groq transcription, AI analysis/coaching, or personalized Intel was run. Provider gates remain unchanged; no external AI call or spend occurred. Current field audio policy is local-only. No incoming-call, low-storage, low-battery, extended-shift or repeated-session test was performed. Backend remains under tmux; systemd migration was not performed. Intel last measured 45 real articles, 0 publisher images, 45 category fallbacks; publisher image policies remain disabled.
+- **Readiness:** **NO-GO for real recording-to-R2-to-Groq coaching field beta** until the active Pixel recording is stopped and its local encrypted record is confirmed durable/playable, followed by authorized synthetic cloud pipeline acceptance. For now, use only non-recording UI walkthroughs. Do not use customer audio with this candidate.
+- **Immediate operator action:** unlock Pixel 11 and tap Ari's **End recording** control; then verify the saved session/audio locally before another recording. Cloud acceptance separately requires explicit provider/data-scope and spend authorization plus confirmed enforcement. Keep mandatory Entra auth disabled for this beta.
+## November 30 continuation — backend, budget groundwork, and release continuity
+
+This checkpoint continues after Preview 4 without rebuilding or modifying its release identity. The branch and HEAD remain `release/v0.8.0-preview.4` / `ae9caab77f62f9cc04f768706b9cb1de6c29df7b`. The APK remains 150,007,591 bytes with SHA-256 `70f6a4b4c4e5605b520e8eb310df1089ae90868fe78c858dc52ec45f8634e2bf`.
+
+- The existing tmux backend remains the sole owner. `ari-backend` is present and loopback port 8787 is listening. Unauthenticated `/healthz` returned 401; the running server predates the new route. The systemd example is not installed or active. No backend handover or restart was attempted.
+- The migration runbook now describes a sequential quiet-window handover: verify no active jobs, stop only Ari's tmux Node process, confirm the port is free, start systemd, validate health/auth/routing/Intel/job recovery, then enable. Roll back to the recorded tmux command if any check fails. Other tmux sessions were not touched.
+- Added `backend/usage/ledger.mjs` as a durable single-process reservation foundation and four tests. It persists reservations and period limits, handles idempotency and retains ambiguous costs. It is **not wired into provider calls**, is not distributed across processes/hosts, and is not authorization to spend. All AI and live-processing gates remain disabled.
+- Groq credentials/models remain absent from protected configuration. No Gemini retry, cloud request or cost occurred. LiveKit enablement/memberships remain absent; no room or media request occurred.
+- Verification: mobile 48/48; backend 66/66; TypeScript, syntax checks and diff whitespace check passed. The latest complete report is [DEVELOPMENT-SESSION-REPORT-2026-11-30.md](DEVELOPMENT-SESSION-REPORT-2026-11-30.md).
+- The working tree is dirty and no commit was created. Review [NOV30-POSTCHECKPOINT-STAGING-MANIFEST.txt](NOV30-POSTCHECKPOINT-STAGING-MANIFEST.txt) before any staging. Preview 4 tag, branch, APK, signer and installed app data remain preserved.

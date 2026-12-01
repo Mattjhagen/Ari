@@ -1,5 +1,45 @@
 # MMG Field progress
 
+## Final synthetic acceptance preparation — 2026-11-30
+
+- Rechecked protected config: all five provider monetary caps now equal 1,000,000 micro-USD ($1); file mode remains 0600; Groq key/model/provider selection present. Global provider call gate remains unset/false and Groq allowlist remains empty. Live processing remains false. The persistent SQLite ledger is not yet initialized because the deployed server has not loaded the updated workspace.
+- Added safe restart recovery behavior: interrupted in-flight states resume, but terminal `retryable_error` jobs now remain preserved for explicit retry instead of automatically consuming budget on deployment. Added regression coverage for preservation/defer behavior. The five existing retryable jobs remain unchanged on disk; the currently running server has not loaded this fix.
+- Added a cross-account/cross-organization concurrent hard-cap test covering Groq Whisper, reasoning, persistent restart, and retry attempts. A temporary-ledger execution with the current exact $1 config admitted four concurrent 250,000-micro-USD reservations across different identities, rejected the rest, blocked duplicate retry, and remained at exactly 1,000,000 after reopen; no provider request was made.
+- Verification: backend **81/81** passed; TypeScript passed; targeted budget/pipeline tests passed before the full suite (**29/29**). No mobile source change or build was made.
+- Runtime remains the old `ari-backend` tmux process, listening on loopback 8787. Authenticated `/v1/session` and `/v1/recordings` each return HTTP 200; unauthenticated `/healthz` returns 401, confirming the new backend source is not deployed. Systemd unit remains absent/inactive.
+- R2 bucket public-access state is still unverified and no Cloudflare dashboard/API control is available here; no upload occurred. Pixel is present with no Ari process/recorder/scheduled job. iPhone is not connected to this R510. The saved Pixel recording/playback and any iOS in-flight upload cannot be checked from this session.
+- Deployment, gate activation and live acceptance remain blocked on protected-env write/deploy controls and owner confirmation of R2 privacy/device quiet state. The $1 synthetic authorization is already granted; no additional spend approval is needed.
+
+## Authorized live synthetic acceptance preflight — 2026-11-30
+
+- Operator authorization is recorded for synthetic-only Groq transcription/reasoning and private R2 test operations with a maximum cumulative provider spend of $1, plus quiet-window deployment. No live calls, uploads, restart or deployment were made in this preflight.
+- Protected env file remains mode 0600; Groq key/model/provider configuration and R2 S3 config are present. All five $1 micro-USD cap values are missing; cloud gate is unset and Groq allowlist empty. SQLite usage ledger file does not exist yet. Because the workspace cannot write outside `/home/matt/MMG-Field` and `/tmp`, operator must set protected env values before any live call. Exact values and rationale are in `DEVELOPMENT-HANDOFF-LATEST.md`.
+- Backend API reports five prior synthetic `retryable_error` jobs and zero active jobs. A restart recovers them. Owner confirmation is needed whether they may be included in this bounded run so they do not produce surprising provider calls. Pixel has no active Ari process, foreground recorder or scheduled Ari job; the installed package is non-debuggable and local audio/upload queue cannot be inspected by ADB. Operator playback check remains outstanding.
+- Cloudflare R2 credentials are configured and storage code omits public ACLs, but account-level public `r2.dev`/custom-domain settings cannot be verified without dashboard or Cloudflare API access. No upload until that setting is confirmed.
+- Runtime on port 8787 remains older than workspace (`/healthz` returns 401); no deploy was attempted because private-bucket verification, protected caps, Pixel local recording verification and handling of five recovery jobs are unresolved. Latest completed automated baseline remains backend 80/80, mobile 50/50, TypeScript and diff checks; this preflight made no source-code changes and reran no suites.
+- Preview 4 and its checksum/tag remain unchanged. The workspace is dirty on `release/v0.8.0-preview.4`; no commit or APK rebuild.
+
+## Provider budget and quota enforcement — 2026-11-30
+
+- Audited provider factory routes: Groq transcription, analysis, chat, and guarded voice routes all use the durable `budgetGuard`; legacy direct smoke runners are hard-disabled. Provider calls require the global gate, exact allowlist, positive numeric caps, reservation context, and persistent SQLite reservation.
+- Hardened shared adapter serialization so parallel jobs cannot reconcile usage from another request's mutable adapter state. Analysis reservations include fixed prompt overhead. Transcription spend and Whisper audio-quota reservations use the configured server maximum duration rather than untrusted client duration.
+- Groq free-tier reservations persist request/token/audio usage. Locally exhausted quota windows now return bounded retry delays; an individually oversized request fails without provider access. 429 worker retries persist their next deadline; ambiguous billable outcomes cannot be retried through the API until reconciled.
+- Added provider-factory tests proving Groq transcription, structured analysis, chat and missing-context fail-closed behavior; added tests for exact $1 configuration, persistent Whisper hourly audio quota, durable 429 retry, and ambiguous retry blocking.
+- Verification: backend 80/80; mobile 50/50 (17 suites); TypeScript; syntax checks; `git diff --check` passed.
+- Protected environment check: Groq/R2 credential settings present (values not displayed), env file mode 0600. Provider gates are disabled and all five numeric ledger caps are still missing. No real Groq/R2 calls occurred. Exact effective Groq project quotas and remote R2 public-access policy remain unverified.
+- Operator confirmation for one synthetic-only R2 + Groq test under a $1 maximum provider expenditure was requested and is still pending. Do not enable any gates before confirmation and a quiet-window runtime deployment.
+- Later read-only Pixel check showed unlocked screen and no active recording foreground service. The saved recording's integrity/playback remains unverified; no media or app data was read or changed.
+
+## Dual-platform field beta continuation — 2026-11-30
+
+- Preserved Preview 4 and its tag/artifact; no release build, commit, push, runtime restart, R2 operation, live Groq request, or iOS branch change was made.
+- Added `SHARED-BACKEND-API-CONTRACT.md` from the current server routes and Android client. This is the shared wire contract for the separate Mac/iOS session; iOS compatibility and physical acceptance remain unverified.
+- Added an authenticated API → checksum-verified mocked storage → mocked transcription/analysis → durable job retrieval integration test. It verifies idempotent repeat upload and cross-account denial. Mock output is not live intelligence acceptance.
+- Tests: backend 75/75, mobile 50/50 (17 suites), TypeScript passed, `git diff --check` passed.
+- Groq credential/model settings are present in protected config, but spending ceilings are missing and provider authorization gates remain disabled. No live inference or R2 write occurred.
+- Pixel 11 still reports Ari's microphone foreground service actively recording. The phone is locked; ADB could not stop its non-exported service. The operator must unlock and tap End recording, then verify local playback. Do not force-stop or clear app data.
+- Readiness remains NO-GO for real customer capture/cloud processing and for overall dual-platform field beta. See `DEVELOPMENT-SESSION-REPORT-2026-11-30-r2.md` and `DEVELOPMENT-HANDOFF-LATEST.md`.
+
 ## Ari AI v0.8.0 cloud intelligence implementation — 2026-11-29
 
 - Began from the actual v0.7.0 Preview 1 baseline (versionCode 16); prior archives remain unchanged. Worktree was already extensively dirty and `.git` is read-only; no commit, push, or release has been made.
@@ -331,3 +371,26 @@ The v0.3.1 source/build milestone is ready for supervised physical review; the c
 - Verification: TypeScript passes; mobile Jest 48/48; backend Node tests 60/60. These include mocked LiveKit permission/token policy and Groq adapter tests only. They do not demonstrate a hosted PTT call, live cloud inference, or two-client media.
 - `app.json` Android versionCode is prepared as 20 for the next preview; the generated native APK has not been built or installed.
 - Git/source release gate: `.git` metadata is not writable in this execution environment. Workspace remains dirty, and no Preview 4 APK build was started. `git diff --check` passes. Gitleaks/TruffleHog are not installed; a complete history secret scan remains outstanding. `PREVIEW4-STAGING-MANIFEST.txt` contains an explicit 107-path candidate list and excludes APK archives, one unreviewed older handoff, and unneeded Ollama/local Whisper runner artifacts. Operator review, scanner/history review, commit and clean-checkout build are required before any Preview 4 release build.
+# Post-Preview 4 shared backend checkpoint — 2026-11-30
+
+- Operator confirmed backend restoration and Intel sync on iPhone. Authenticated development capability request succeeded with HTTP 200; cloud calls remain disabled. No protected values were printed.
+- Added minimal `/healthz` response and regression test. Prepared systemd service and periodic liveness checker retaining the existing working tree, protected environment file and job directory. Migration commands are documented; no install, enable, restart, or tmux transition was performed. New endpoint requires coordinated restart before live use.
+- `npm run test:backend`: 61/61 passed. `node --check backend/server.mjs`, `systemd-analyze verify` (prepared unit copies), and `git diff --check` passed. No Android build.
+- Groq credential/models absent; capabilities report `configuration-incomplete`; cloud gate remains false. LiveKit credentials present, but Connect enablement/memberships absent. No paid request or hosted media connection.
+- Added permanent Android/iOS release artifact immutability rules to AGENTS.md and RELEASE-WORKFLOW.md. No existing artifact changed.
+- Working-tree changes are after Preview 4 commit and remain uncommitted; Preview 4 source/tag/APK/checksum/signature are unchanged.
+# 2026-11-30 continuation checkpoint
+
+- Preserved Preview 4 on `ae9caab77f62f9cc04f768706b9cb1de6c29df7b`; no APK rebuild, app install, release overwrite, or Git write.
+- Existing tmux backend remains active; `/healthz` unauthenticated probe returned 401 because current process predates its route. Systemd migration was not performed without a quiet window. Corrected the runbook to prevent port-owner overlap and specify rollback.
+- Added a persistent single-process usage reservation ledger with idempotency, hard/period limits, ambiguous outcome retention, and four tests. It is not yet integrated into provider calls or suitable for multi-process deployments; cloud gates remain disabled.
+- Verification: 48 mobile tests, 66 backend tests, TypeScript, syntax, and `git diff --check` passed.
+- Full session evidence and blockers: `DEVELOPMENT-SESSION-REPORT-2026-11-30.md`.
+
+## Immediate field-beta stabilization — 2026-11-30
+
+- Preview 5 revision 1 built and installed as an update (versionCode 22; SHA-256 `ba01c6ff4358fc6198b6c22f0399aad53d0fec92ba1ecd510e0c090952cd8106`). Manifest has notification, microphone foreground-service and record-audio permissions. Signer continuity verified; Preview 4 preserved.
+- Pixel consent/permission path started a real recording. The microphone foreground service remained active during a two-minute screen-lock interval. Device remains locked; Android denied an ADB attempt to call the app's non-exported Stop service. Recording is not confirmed stopped/finalized/encrypted/playable; owner must unlock and stop it. No force-stop or data clear was used.
+- Added opt-in server Entra token validation with synthetic RSA tests. Development authentication remains default; Entra product access fails closed without a server entitlement resolver. Native MSAL, durable licensing records and live login remain incomplete. No service restart or live auth.
+- Verification: mobile 50/50, backend 73/73, TypeScript and diff check passed. No Groq/R2 request or spend. Intel latest observed source imagery: 0/45 authentic and 45/45 branded category fallbacks; publishers remain permission-disabled.
+- Readiness: **NO-GO for recording-to-coaching with customer data** while local finalization is unverified and cloud processing is not live-accepted. Full detail: `FIELD-BETA-STABILIZATION-2026-11-30.md`.

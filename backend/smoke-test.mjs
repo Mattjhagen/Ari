@@ -8,6 +8,8 @@ import { createProviders } from './providers.mjs';
 import { discoverGeminiModels } from './intelligence/gemini.mjs';
 import { assertProviderSmokeAuthorized } from './intelligence/smoke-authorization.mjs';
 
+throw new Error('Legacy provider smoke harness is disabled because it contains direct provider and storage requests outside the durable budget gateway. Use mocked tests until a budget-aware synthetic acceptance runner is approved.');
+
 const rawFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = (input, init = {}) => rawFetch(input, { ...init, signal: init.signal ?? AbortSignal.timeout(45_000) });
 

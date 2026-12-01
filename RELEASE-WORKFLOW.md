@@ -1,8 +1,16 @@
-# Ari APK release workflow
+# Ari mobile release workflow
 
 Current cloud-inference and cost-authorization requirements are in `AI-PROVIDER-STANDARD.md`. Record actual provider evidence and distinguish live requests from mocks; no live provider calls may incur unapproved costs. R510 local model experiments are not part of release acceptance. Use `BRAND-STANDARDS.md` when validating Ari Ai launcher identity.
 
-This policy applies to every preview and stable APK. A development APK is always a prerelease. Do not release an artifact whose source association or contents cannot be verified.
+This policy applies to every Android APK and iOS application artifact, preview and stable. A development build is always a prerelease. Do not release an artifact whose source association or contents cannot be verified.
+
+## Immutable artifact identity (Android and iOS)
+
+Every published binary is immutable and identified by platform, application version, native build number, exact source commit, build timestamp, artifact filename, byte size, SHA-256, signing identity, automated test results and physical acceptance results. Store these values in the version-specific handoff and release description. For iOS, include the bundle identifier, `CFBundleVersion`/build number, signing team/certificate identity (never private material), and archive/IPA identity as applicable.
+
+Never replace or overwrite a published APK, IPA, archive or other release binary under the same identity. If a rebuild yields a different checksum, preserve the earlier file and assign a distinct build revision/native build number and unique artifact filename before publication. Never move an existing tag or silently replace a release asset. The release description must clearly name the recommended downloadable artifact and state its matching SHA-256 checksum.
+
+After publication, download every remote binary and checksum file, verify exact size and SHA-256 against the reviewed local artifact, and record the result. A successful upload command alone is not integrity verification. Apply identical immutability and verification rules to Android and iOS.
 
 ## Required release bundle
 
@@ -18,12 +26,12 @@ The handoff reports test results, physical-device acceptance, known limitations,
 
 ## Source and build integrity
 
-1. Verify branch and remote state; inspect all staged and unstaged changes, ignored native configuration and generated files.
+1. Verify branch and remote state; inspect all staged and unstaged changes, ignored native configuration and generated files. Confirm platform/version/native build number and ensure no published artifact already owns that identity.
 2. Finish code and docs, run typecheck, all automated tests, required provider checks and security review. Record exact commands and outcomes.
 3. Commit the complete source checkpoint and verify the commit exists on the intended remote branch. Do not include provider credentials, local environment files, customer data, signing private keys or generated local state.
 4. Build from a clean checkout/worktree at that commit. Record the commit hash, version, build command/environment and artifact path. If building from a dirty tree, do not claim exact correspondence or publish a commit-linked release; first make a verified source commit and rebuild.
-5. Verify APK package, version, versionCode, application label, signer continuity and embedded application bundle. Calculate SHA-256 and compare the archived APK byte-for-byte with the build output.
-6. Refuse to overwrite any existing archive, report, checksum, tag or release. Choose a new unique version/preview identifier if an asset already exists.
+5. Verify APK package, version, versionCode, application label, signer continuity and embedded application bundle. For iOS, verify bundle/version/build number, archive/IPA contents and signing identity. Calculate SHA-256, record file size and build timestamp, and compare the archived artifact byte-for-byte with the reviewed build output.
+6. Refuse to overwrite any existing archive, report, checksum, tag or release. Choose a new unique version/preview/build-revision identifier and native build number if an asset already exists or a rebuild differs.
 
 ## Sanitization and scan gate
 
@@ -64,13 +72,16 @@ gh release create "v${version}" \
   --notes-file "$report"
 ```
 
-Use a new preview tag for each prerelease. Never force-push, replace an existing tag/release or silently edit an existing published artifact. Verify the remote release assets and checksums after creation. If Git or GitHub writes are unavailable, stop before publication and provide exact operator commands plus the sanitized, reviewable bundle.
+Use a new preview tag for each prerelease. Never force-push, replace an existing tag/release or silently edit an existing published artifact. Download remote release assets after creation and verify their sizes and checksums against local artifacts. Ensure the release description identifies the recommended downloadable build and matching checksum. If Git or GitHub writes are unavailable, stop before publication and provide exact operator commands plus the sanitized, reviewable bundle.
 
 ## Acceptance record
 
 The release report must state:
 
 - App version, Android versionCode, package, label, signer-continuity result, APK size and SHA-256.
+- Platform, native build number, UTC build timestamp and exact artifact filename/byte size. iOS reports identify the signing team/certificate without disclosing private material.
+- Recommended downloadable artifact and its corresponding checksum.
+- Remote post-publication download, size and SHA-256 verification result.
 - Source commit and whether exact APK-to-source correspondence was verified.
 - TypeScript, automated unit/integration/security test counts and outcomes.
 - Actual live provider results distinguished from mocked adapters/tests.

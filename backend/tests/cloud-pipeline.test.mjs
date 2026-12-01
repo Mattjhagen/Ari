@@ -143,17 +143,9 @@ test('Gemini evidence is rejected when its quote and timestamps do not match aud
 test('durable job worker persists only returned Gemini results and River audio', async () => {
   const created = await createUploadJob({ id: 'rec_worker', accountId: 'account-a', checksum: hash(bytes), bytes: bytes.length, mimeType: 'audio/mp4', durationMs: 2100 });
   const job = created.job; job.audio = { key: 'recordings/account-a/rec_worker.m4a', checksum: hash(bytes), bytes: bytes.length }; job.state = 'queued'; await saveJob(job);
-  const previousFetch = globalThis.fetch; const synths = [];
-  globalThis.fetch = async (_url, options) => {
-    const parts = JSON.parse(options.body).contents[0].parts;
-    const transcription = parts.some(part => part.inline_data);
-    const result = transcription
-      ? { text: 'I will call Friday.', segments: [{ startMs: 50, endMs: 900, speaker: 'Customer', text: 'I will call Friday.' }] }
-      : { title: 'Customer requested a callback', summary: 'The customer set a callback.', outcome: 'follow_up_requested', trainingRelevance: 'strong_example', categories: ['follow_up'], strengths: [{ claim: 'Confirmed a next step.', evidenceQuote: 'I will call Friday.' }], weaknesses: [], objections: [], leads: [], callbacks: [{ detail: 'Call Friday.', evidenceQuote: 'I will call Friday.' }], coaching: [{ action: 'Confirm the callback time.', rationale: 'The customer agreed to a call.', evidenceQuote: 'I will call Friday.' }], evidence: [{ startMs: 50, endMs: 900, quote: 'I will call Friday.', insight: 'The customer committed to a callback.', kind: 'positive', category: 'follow_up', suggestedAlternative: null, confidence: 0.94 }] };
-    return json({ candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }] });
-  };
+  const synths = [];
   try {
-    const providers = { storage: { async verify() { return { body: bytes, checksum: hash(bytes) }; }, async put(key, body) { return { key, checksum: hash(body), bytes: body.length }; } }, async synthesize(text, voice, options) { synths.push({ text, voice, options }); return Buffer.from('synthetic River audio'); } };
+    const providers = { storage: { async verify() { return { body: bytes, checksum: hash(bytes) }; }, async put(key, body) { return { key, checksum: hash(body), bytes: body.length }; } }, transcription: { selectedModel: 'synthetic-whisper', async transcribe() { return { text: 'I will call Friday.', segments: [{ startMs: 50, endMs: 900, speaker: 'Unknown', text: 'I will call Friday.' }], provider: 'synthetic', model: 'fixture' }; } }, analyzer: { provider: 'synthetic', selectedModel: 'fixture', async analyze() { return { title: 'Customer requested a callback', summary: 'The customer set a callback.', outcome: 'follow_up_requested', trainingRelevance: 'strong_example', categories: ['follow_up'], strengths: [{ claim: 'Confirmed a next step.', evidenceQuote: 'I will call Friday.' }], weaknesses: [], objections: [], leads: [], callbacks: [{ detail: 'Call Friday.', evidenceQuote: 'I will call Friday.' }], coaching: [{ action: 'Confirm the callback time.', rationale: 'The customer agreed to a call.', evidenceQuote: 'I will call Friday.' }], evidence: [{ startMs: 50, endMs: 900, quote: 'I will call Friday.', insight: 'The customer committed to a callback.', kind: 'positive', category: 'follow_up', suggestedAlternative: null, confidence: 0.94 }] }; } }, async synthesize(text, voice, options) { synths.push({ text, voice, options }); return Buffer.from('synthetic River audio'); } };
     job.voiceId = 'PStJ2DzQnh8zxG5PDf1s'; job.voiceSpeed = 0.9; await saveJob(job);
     const jobConfig = devConfig({ availableVoiceIds: ['SAz9YHcvj6GT2YYXdXww', 'PStJ2DzQnh8zxG5PDf1s'], gemini: { apiKey: 'test-only', model: 'gemini-3.8-flash', fallbackModels: ['gemini-3.7-flash'] } });
     await runProcessingJob('rec_worker', { providers, config: jobConfig, sleep: async () => {} });
@@ -168,7 +160,7 @@ test('durable job worker persists only returned Gemini results and River audio',
     assert.equal(saved.providerAttempts[2].audioBytes, Buffer.byteLength('synthetic River audio'));
     assert.equal(synths[0].voice, 'PStJ2DzQnh8zxG5PDf1s'); assert.equal(synths[0].options.speed, 0.9);
     assert.equal((await listJobs('account-a')).some(item => item.id === 'rec_worker'), true);
-  } finally { globalThis.fetch = previousFetch; }
+  } finally {}
 });
 
 test('analysis outage preserves a real transcript and records an honest retryable failure', async () => {
@@ -192,6 +184,40 @@ test('analysis outage preserves a real transcript and records an honest retryabl
   assert.equal(synthesisCalls, 0);
 });
 
+test('provider 429 persists a bounded retry deadline and keeps the uploaded recording', async () => {
+  const created = await createUploadJob({ id: 'rec_rate_limit_wait', accountId: 'account-a', checksum: hash(bytes), bytes: bytes.length, mimeType: 'audio/wav', durationMs: 2100 });
+  const job = created.job; job.audio = { key: 'rate-limited-original', checksum: hash(bytes) }; job.state = 'queued'; await saveJob(job);
+  let transcribeCalls = 0; let analysisCalls = 0;
+  const providers = {
+    storage: { async verify(key, checksum) { assert.equal(key, 'rate-limited-original'); return { body: bytes, checksum }; } },
+    transcription: { selectedModel: 'groq-fixture', async transcribe() { transcribeCalls += 1; throw Object.assign(new Error('rate limited'), { status: 429, retryAfterMs: 30_000, code: 'rate_limit_exceeded' }); } },
+    analyzer: { async analyze() { analysisCalls += 1; throw new Error('analysis must wait for transcription'); } },
+  };
+  await runProcessingJob('rec_rate_limit_wait', { providers, config: devConfig({ transcriptionProvider: 'groq', analysisProvider: 'groq' }), maxAttempts: 1 });
+  const saved = await readJob('rec_rate_limit_wait');
+  assert.equal(saved.state, 'retry_wait');
+  assert.ok(Date.parse(saved.nextRetryAt) >= Date.now() + 29_000);
+  assert.match(saved.lastError, /retry is scheduled/);
+  assert.equal(saved.audio.key, 'rate-limited-original');
+  assert.equal(transcribeCalls, 1); assert.equal(analysisCalls, 0);
+});
+
+test('manual retry refuses an uncertain provider reservation to prevent duplicate billing', async () => {
+  const created = await createUploadJob({ id: 'rec_ambiguous_retry', accountId: 'account-a', checksum: hash(bytes), bytes: bytes.length, mimeType: 'audio/wav', durationMs: 2100 });
+  const job = created.job; job.audio = { key: 'ambiguous-original', checksum: hash(bytes) }; job.state = 'retryable_error'; job.pendingProviderRequest = { stage: 'transcription', requestId: 'rec_ambiguous_retry:transcription:1' }; await saveJob(job);
+  let scheduled = 0;
+  const providers = { storage: {}, usageLedger: { async snapshot() { return { entries: [{ requestId: job.pendingProviderRequest.requestId, status: 'ambiguous' }] }; } } };
+  const api = createAriApi({ config: devConfig(), providers, schedule() { scheduled += 1; } });
+  await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${api.address().port}/v1/recordings/${job.id}/retry`, { method: 'POST', headers: { authorization: `Bearer ${devToken('account-a')}` } });
+    assert.equal(response.status, 409);
+    assert.equal((await response.json()).code, 'provider_outcome_requires_reconciliation');
+    assert.equal(scheduled, 0);
+    const saved = await readJob(job.id); assert.equal(saved.state, 'retryable_error'); assert.equal(saved.audio.key, 'ambiguous-original');
+  } finally { await new Promise(resolve => api.close(resolve)); }
+});
+
 test('local Whisper adapter marks speaker identity unknown and validates recording bounds', async () => {
   const sample = { text: 'Synthetic sentence.', segments: [{ startMs: 0, endMs: 900, speaker: 'Representative', text: 'Synthetic sentence.' }], language: 'en', languageProbability: 0.99, processingMs: 10, model: 'tiny.en' };
   const adapter = new LocalWhisperAdapter({ modelPath: '/models/tiny.en', execute: async () => structuredClone(sample) });
@@ -205,20 +231,9 @@ test('local Whisper adapter marks speaker identity unknown and validates recordi
 test('spoken-debrief retry preserves persisted transcript and coaching', async () => {
   const created = await createUploadJob({ id: 'rec_speech_retry', accountId: 'account-a', checksum: hash(bytes), bytes: bytes.length, mimeType: 'audio/wav', durationMs: 1000 });
   const job = created.job; job.audio = { key: 'persisted-speech', checksum: hash(bytes) }; job.state = 'queued'; await saveJob(job);
-  const previousFetch = globalThis.fetch; let transcriptionCalls = 0; let analysisCalls = 0; let synthCalls = 0;
-  globalThis.fetch = async (_url, options) => {
-    const parts = JSON.parse(options.body).contents[0].parts;
-    if (parts.some(part => part.inline_data)) {
-      transcriptionCalls += 1;
-      const result = { text: 'I will call Friday.', segments: [{ startMs: 50, endMs: 900, speaker: 'Unknown', text: 'I will call Friday.' }] };
-      return json({ candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }] });
-    }
-    analysisCalls += 1;
-    const result = { title: 'Callback agreed', summary: 'The customer set a callback.', outcome: 'follow_up_requested', trainingRelevance: 'strong_example', categories: ['follow_up'], strengths: [], weaknesses: [], objections: [], leads: [], callbacks: [{ detail: 'Call Friday.', evidenceQuote: 'I will call Friday.' }], coaching: [{ action: 'Confirm the time.', rationale: 'The customer agreed.', evidenceQuote: 'I will call Friday.' }], evidence: [{ startMs: 50, endMs: 900, quote: 'I will call Friday.', insight: 'A callback was agreed.', kind: 'positive', category: 'follow_up', suggestedAlternative: null, confidence: 0.9 }] };
-    return json({ candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }] });
-  };
+  let transcriptionCalls = 0; let analysisCalls = 0; let synthCalls = 0;
   const objects = new Map();
-  const providers = { storage: { async verify() { return { body: bytes, checksum: hash(bytes) }; }, async put(key, body) { objects.set(key, body); return { key, checksum: hash(body), bytes: body.length }; } }, async synthesize() { synthCalls += 1; if (synthCalls === 1) throw new Error('synthetic TTS failure'); return Buffer.from('synthetic debrief'); } };
+  const providers = { storage: { async verify() { return { body: bytes, checksum: hash(bytes) }; }, async put(key, body) { objects.set(key, body); return { key, checksum: hash(body), bytes: body.length }; } }, transcription: { selectedModel: 'synthetic-whisper', async transcribe() { transcriptionCalls += 1; return { text: 'I will call Friday.', segments: [{ startMs: 50, endMs: 900, speaker: 'Unknown', text: 'I will call Friday.' }] }; } }, analyzer: { selectedModel: 'synthetic-reasoner', async analyze() { analysisCalls += 1; return { title: 'Callback agreed', summary: 'The customer set a callback.', outcome: 'follow_up_requested', trainingRelevance: 'strong_example', categories: ['follow_up'], strengths: [], weaknesses: [], objections: [], leads: [], callbacks: [{ detail: 'Call Friday.', evidenceQuote: 'I will call Friday.' }], coaching: [{ action: 'Confirm the time.', rationale: 'The customer agreed.', evidenceQuote: 'I will call Friday.' }], evidence: [{ startMs: 50, endMs: 900, quote: 'I will call Friday.', insight: 'A callback was agreed.', kind: 'positive', category: 'follow_up', suggestedAlternative: null, confidence: 0.9 }] }; } }, async synthesize() { synthCalls += 1; if (synthCalls === 1) throw new Error('synthetic TTS failure'); return Buffer.from('synthetic debrief'); } };
   const config = devConfig({ gemini: { apiKey: 'test-only', model: 'test-model', fallbackModels: [] } });
   try {
     await runProcessingJob('rec_speech_retry', { providers, config, maxAttempts: 1, sleep: async () => {} });
@@ -228,7 +243,26 @@ test('spoken-debrief retry preserves persisted transcript and coaching', async (
     await runProcessingJob('rec_speech_retry', { providers, config, maxAttempts: 1, sleep: async () => {} });
     saved = await readJob('rec_speech_retry');
     assert.equal(saved.state, 'complete'); assert.equal(transcriptionCalls, 1); assert.equal(analysisCalls, 1); assert.equal(synthCalls, 2);
-  } finally { globalThis.fetch = previousFetch; }
+  } finally {}
+});
+
+test('spoken debrief disabled completes real transcript and coaching without a voice-provider call', async () => {
+  const created = await createUploadJob({ id: 'rec_no_voice_needed', accountId: 'account-a', checksum: hash(bytes), bytes: bytes.length, mimeType: 'audio/wav', durationMs: 1000 });
+  const job = created.job; job.audio = { key: 'no-voice-audio', checksum: hash(bytes) }; job.state = 'queued'; await saveJob(job);
+  let synthesisCalls = 0;
+  const providers = {
+    storage: { async verify() { return { body: bytes, checksum: hash(bytes) }; } },
+    transcription: { selectedModel: 'synthetic-whisper', async transcribe() { return { text: 'The customer asked about price.', segments: [{ startMs: 0, endMs: 900, speaker: 'Unknown', text: 'The customer asked about price.' }], provider: 'synthetic', model: 'fixture' }; } },
+    analyzer: { selectedModel: 'synthetic-reasoner', async analyze() { return { title: 'Pricing question', summary: 'The customer asked about price.', outcome: 'follow_up_requested', trainingRelevance: 'improvement_opportunity', categories: ['pricing'], strengths: [], weaknesses: [], objections: [{ text: 'Pricing concern.', response: null, evidenceQuote: 'The customer asked about price.' }], leads: [], callbacks: [], coaching: [{ action: 'Ask what monthly range they have in mind.', rationale: 'Clarify the price concern.', evidenceQuote: 'The customer asked about price.' }], evidence: [{ startMs: 0, endMs: 900, quote: 'The customer asked about price.', insight: 'A pricing concern was stated.', kind: 'improvement', category: 'pricing', suggestedAlternative: null, confidence: 0.9 }] }; } },
+    async synthesize() { synthesisCalls += 1; throw new Error('Voice provider must remain unused.'); },
+  };
+  await runProcessingJob('rec_no_voice_needed', { providers, config: devConfig({ spokenDebriefEnabled: false, transcriptionProvider: 'synthetic', analysisProvider: 'synthetic' }), maxAttempts: 1, sleep: async () => {} });
+  const saved = await readJob('rec_no_voice_needed');
+  assert.equal(saved.state, 'complete');
+  assert.equal(saved.speechState, 'unavailable');
+  assert.equal(saved.transcript.text, 'The customer asked about price.');
+  assert.equal(saved.coaching.coaching[0].action, 'Ask what monthly range they have in mind.');
+  assert.equal(synthesisCalls, 0);
 });
 
 test('server deletion waits for the active worker before removing audio objects', async () => {
@@ -260,8 +294,12 @@ test('server deletion waits for the active worker before removing audio objects'
 test('processing jobs survive restart recovery and never invent a transcript on 503', async () => {
   const created = await createUploadJob({ id: 'rec_recovery', accountId: 'account-a', checksum: hash(bytes), bytes: bytes.length, mimeType: 'audio/mp4', durationMs: 1000 });
   const job = created.job; job.audio = { key: 'persisted', checksum: hash(bytes) }; job.state = 'transcribing'; await saveJob(job);
+  const staleCreated = await createUploadJob({ id: 'rec_stale_retry', accountId: 'account-a', checksum: hash(bytes), bytes: bytes.length, mimeType: 'audio/mp4', durationMs: 1000 });
+  staleCreated.job.audio = { key: 'preserve-without-replay', checksum: hash(bytes) }; staleCreated.job.state = 'retryable_error'; await saveJob(staleCreated.job);
   const scheduled = []; await recoverJobs(id => scheduled.push(id), devConfig());
   assert.ok(scheduled.includes('rec_recovery'));
+  assert.ok(!scheduled.includes('rec_stale_retry'), 'terminal retryable jobs require explicit retry instead of automatic budget use after restart');
+  assert.equal((await readJob('rec_stale_retry')).state, 'retryable_error', 'deferred job data and state remain preserved');
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response('{}', { status: 503 });
   try {

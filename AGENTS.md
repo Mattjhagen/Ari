@@ -14,9 +14,11 @@
 
 - Follow `RESPONSIVE-DESIGN-STANDARD.md` for every screen. Preserve dynamic font scaling, safe areas, keyboard clearance, 48dp Android/44pt iOS targets and scroll reachability. Geometry tests are simulated evidence; handoffs list physical configurations.
 - Follow `CROSS-PLATFORM-STANDARD.md`. Shared Expo source is not proof of iOS support. Record platform implementation, verification and limitations separately.
+- Follow `FOLDABLE-DEVICE-STANDARD.md` for live resize, fold/posture, split-window and large-screen state continuity. Do not claim foldable/tablet acceptance from phone or geometry tests.
 - Follow `CLOUD-PORTABILITY-STANDARD.md`, `MULTI-TENANCY-STANDARD.md`, `DEPLOYMENT-GUIDE.md`, `DATA-GOVERNANCE.md` and `INFRASTRUCTURE-ROADMAP.md`. R510-local JSON/process state is development-only; do not claim horizontal scalability or tenant isolation beyond tested behavior.
 - Executive demos follow `MMG-DEMO-GUIDE.md`: real sources and verified capabilities only; label fixtures and provider failures honestly.
-- A release increments app metadata and Android versionCode, preserves signer and prior artifacts, and archives APK/checksum/full sanitized versioned handoff. A dirty-source build cannot claim exact commit correspondence.
+- A release increments app metadata and native build number, preserves signer and prior artifacts, and archives platform-specific artifacts/checksum/full sanitized versioned handoff. A dirty-source build cannot claim exact commit correspondence.
+- **Permanent artifact immutability (Android and iOS):** every published binary records platform, app version, native build number, exact source commit, build timestamp, filename, size, SHA-256, signing identity, automated tests and physical acceptance. Never overwrite a published binary under the same identity. A different rebuild checksum requires a distinct build revision and filename while preserving the earlier artifact. Release descriptions identify the recommended download and matching checksum; download remote assets after publication and verify size and SHA-256 against the local artifact.
 
 ## Mission
 
@@ -50,8 +52,8 @@ Build MMG Field as an original AI-native field-sales companion. The representati
 - Cloud requests require both `ARI_CLOUD_PROVIDER_CALLS_ENABLED=true` and a specific provider allowlist in protected backend configuration; provider credentials alone are not authorization. Provider smoke also requires its dedicated explicit gate. Never change these gates without approved provider/data scope and a per-test spend limit.
 - Do not deploy or expose the Ari API through a proxy or tunnel without explicit approval. Do not alter unrelated R510 services.
 - Preserve the existing development package, signing continuity and local application data; archive an APK before changing build output.
-- Every APK release must follow `RELEASE-WORKFLOW.md`: include a versioned APK, version-specific sanitized handoff, SHA-256 file, complete handoff-based release notes, source commit, test results, device acceptance state and limitations. Development builds are prereleases.
-- Never overwrite an existing versioned APK, report, checksum or GitHub release. Verify credentials, tokens, signing private material, customer data and sensitive infrastructure are absent before publication.
+- Every mobile release must follow `RELEASE-WORKFLOW.md`: include platform-specific versioned artifacts, version-specific sanitized handoff, SHA-256 file, complete handoff-based release notes, source commit, test results, device acceptance state and limitations. Development builds are prereleases.
+- Never overwrite an existing versioned APK, IPA, archive, report, checksum or GitHub release. Verify credentials, tokens, signing private material, customer data and sensitive infrastructure are absent before publication.
 - Do not claim exact APK-to-source correspondence unless the APK was built from the named clean source commit and its artifact checksum and build provenance were verified.
 - Treat `branding/references/` as Ari's permanent local visual-reference library. Before implementing or redesigning a screen, consult its matching entry in `DESIGN-REFERENCES.md` and the image's approval status in `branding/references/approved-designs/REFERENCE-INDEX.md`. Consult `DESIGN-SYSTEM.md` for shared tokens and patterns.
 - Distinguish approved design targets from existing APK screenshots, unverified library mockups, illustrative static recreations, and third-party inspiration. A visual reference is not evidence that its feature exists or that sample content is real. Do not reproduce fictional news, recordings, conversations, metrics, citations, dates, or provider results.

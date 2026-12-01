@@ -200,6 +200,19 @@ This milestone adds the first production-shaped Intel source and account persona
 
 Before adding research providers, review source terms/robots/licensing and retain attribution; do not scrape article pages or bypass paywalls. Keep RSS responses capped, never evaluate embedded instructions, never follow off-allowlist redirects, and do not send account topics or private content to a public search provider. Keep personalization changes authenticated and account-isolated. Article summaries and briefings require real provider outputs with citations/provenance; failure remains an explicit unavailable state.
 
+## Permanent adaptive, foldable and native iOS controls
+
+These requirements are integrated incrementally into platform cycles; they are not claimed as present in Preview 4. Preserve the separate iOS branch and the published Preview 4 source tag.
+
+1. Keep shared responsive layout driven by live logical window constraints, safe areas, font scaling and keyboard state. Add compact/medium/expanded navigation and multi-pane layouts while preserving route/audio/recording state.
+2. Add Android Jetpack WindowManager posture/hinge data behind a typed adapter. Validate fold/unfold, cover/inner displays, book/tabletop postures, split-screen and supported desktop windows; the app remains usable when posture APIs are absent.
+3. Validate iPadOS/iOS adaptive windows, Dynamic Type and multitasking on operator Mac/Xcode. Do not infer unannounced foldable Apple APIs or hardware.
+4. On the separate iOS branch, coordinate Home Screen Quick Actions, Action Button/App Intents/AudioRecordingIntent, native permission education and one authoritative Swift recording owner. AudioRecordingIntent requires an active ActivityKit Live Activity for the entire capture; availability and permission fallbacks must be explicit.
+5. Evaluate Apple PushToTalk as iOS system UI/channel lifecycle integrated with LiveKit audio, APNs PTT notifications, AVAudioSession delegate state and Ari server floor control. Channel join requires foreground user interaction; Apple capabilities, provisioning/APNs setup and physical iPhone tests are acceptance gates.
+6. Test folding/resizing during recording, PTT, playback, processing, Intel reading and coaching evidence review. Report simulated/emulator/physical device coverage independently and do not claim unsupported hardware behavior.
+
+See `FOLDABLE-DEVICE-STANDARD.md`, `CROSS-PLATFORM-STANDARD.md`, and `RESPONSIVE-DESIGN-STANDARD.md`.
+
 ## v0.6 Conversation Intelligence gate
 
 Continue only with authorized synthetic audio. Preserve successful local transcription stages and durable jobs; do not rerun the previously timing-out Gemini or Qwen probes identically. The end-to-end gate still requires actual timestamped transcript, validated structured analysis/title/outcome/training relevance, original-audio evidence playback and selected-voice speech in one demonstrable synthetic flow. A source test, provider interface or mocked pipeline is not acceptance.

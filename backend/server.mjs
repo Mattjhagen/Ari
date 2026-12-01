@@ -1,10 +1,11 @@
 import { createServer } from 'node:http';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, stat } from 'node:fs/promises';
 import { loadBackendConfig } from './config.mjs';
 import { createProviders } from './providers.mjs';
 import { configureJobDirectory, createUploadJob, deleteProcessingJob, expireOldJobs, listJobs, readJob, recoverJobs, runProcessingJob, saveJob } from './processing/jobs.mjs';
 import { verifyMobileToken } from './auth.mjs';
+import { createMicrosoftTokenVerifier } from './entra-auth.mjs';
 import { listAriVoices } from './voice-registry.mjs';
 import { isProcessingAuthorized } from './processing/authorization.mjs';
 import { loadResearchSources } from './research/service.mjs';
@@ -55,7 +56,8 @@ function publicJob(job, debriefUrl) {
     title: job.title, outcome: job.outcome, trainingRelevance: job.trainingRelevance, categories: job.categories, language: job.transcript?.language,
     transcriptionProvenance: job.transcriptionProvenance, analysisProvenance: job.analysisProvenance, speechState: job.speechState,
     debrief: job.debrief ? { url: debriefUrl, checksum: job.debrief.checksum, bytes: job.debrief.bytes } : undefined,
-    error: ['retryable_error', 'speech_retryable'].includes(job.state) ? job.lastError : undefined,
+    error: ['retryable_error', 'speech_retryable', 'retry_wait'].includes(job.state) ? job.lastError : undefined,
+    ...(job.nextRetryAt ? { nextRetryAt: job.nextRetryAt } : {}),
   };
 }
 
@@ -80,8 +82,11 @@ function createAccountRateLimiter(config, now = () => Date.now()) {
   };
 }
 
-export function createAriApi({ config, providers, schedule, research, conversations, connect }) {
-  if (!config.apiTokenSecret || config.apiTokenSecret.length < 32) throw new Error('ARI_API_TOKEN_SECRET must be configured with at least 32 characters before starting the API.');
+export function createAriApi({ config, providers, schedule, research, conversations, connect, microsoftTokenVerifier, resolveEntitlements = async () => null }) {
+  if (!config.entra?.enabled && (!config.apiTokenSecret || config.apiTokenSecret.length < 32)) throw new Error('ARI_API_TOKEN_SECRET must be configured with at least 32 characters before starting the development-auth API.');
+  const verifyMicrosoftToken = config.entra?.enabled
+    ? (microsoftTokenVerifier ?? createMicrosoftTokenVerifier(config.entra))
+    : null;
   if (config.jobDirectory) configureJobDirectory(config.jobDirectory);
   const scheduleJob = schedule ?? (id => setTimeout(() => void runProcessingJob(id, { providers, config }).catch(() => {}), 0));
   const allowRequest = createAccountRateLimiter(config);
@@ -94,11 +99,37 @@ export function createAriApi({ config, providers, schedule, research, conversati
   const server = createServer({ maxHeaderSize: 8 * 1024 }, async (request, response) => {
     try {
       const url = new URL(request.url ?? '/', 'http://ari.internal');
+      // Minimal liveness signal for local service managers. Keep this route
+      // unauthenticated so monitoring does not need a bearer token; disclose no
+      // provider, account, storage, or configuration details.
+      if (request.method === 'GET' && url.pathname === '/healthz') return send(response, 200, { status: 'ok' });
       const authHeader = request.headers.authorization ?? '';
       const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-      const identity = verifyMobileToken(token, config.apiTokenSecret);
-      if (!identity) return send(response, 401, { error: 'Authentication required.' }, { 'www-authenticate': 'Bearer' });
-      if (listHas(config.revokedTokenIds, identity.tokenId)) return send(response, 401, { error: 'Authentication required.' }, { 'www-authenticate': 'Bearer' });
+      let identity;
+      if (verifyMicrosoftToken) {
+        try { identity = await verifyMicrosoftToken(token); }
+        catch (error) {
+          const code = typeof error?.code === 'string' && /^[a-z0-9_]{1,64}$/.test(error.code) ? error.code : 'invalid_token';
+          const status = code === 'tenant_not_allowed' ? 403 : 401;
+          return send(response, status, { error: 'Microsoft authentication could not be authorized.', code }, status === 401 ? { 'www-authenticate': 'Bearer' } : {});
+        }
+        if (!identity) return send(response, 401, { error: 'Microsoft authentication could not be authorized.', code: 'invalid_token' }, { 'www-authenticate': 'Bearer' });
+        if (request.method === 'GET' && url.pathname === '/v1/session') {
+          let entitlement = null;
+          try { entitlement = await resolveEntitlements({ tenantId: identity.tenantId, objectId: identity.objectId }); }
+          catch { return send(response, 503, { error: 'Organization access could not be checked.', code: 'entitlement_check_unavailable' }); }
+          return send(response, 200, { accountId: identity.accountId, authProvider: 'microsoft-entra', tenantId: identity.tenantId, objectId: identity.objectId, access: entitlement?.active === true ? 'licensed' : 'not_provisioned' });
+        }
+        let entitlement;
+        try { entitlement = await resolveEntitlements({ tenantId: identity.tenantId, objectId: identity.objectId }); }
+        catch { return send(response, 503, { error: 'Organization access could not be checked.', code: 'entitlement_check_unavailable' }); }
+        if (!entitlement?.active || !Array.isArray(entitlement.scopes)) return send(response, 403, { error: 'Ari access has not been provisioned for this organization account.', code: 'organization_entitlement_required' });
+        identity = { ...identity, organizationId: entitlement.organizationId, scope: entitlement.scopes };
+      } else {
+        identity = verifyMobileToken(token, config.apiTokenSecret);
+        if (!identity) return send(response, 401, { error: 'Authentication required.' }, { 'www-authenticate': 'Bearer' });
+        if (listHas(config.revokedTokenIds, identity.tokenId)) return send(response, 401, { error: 'Authentication required.' }, { 'www-authenticate': 'Bearer' });
+      }
       const isUpload = request.method === 'POST' && url.pathname === '/v1/recordings';
       if (!allowRequest(identity.accountId, isUpload)) return send(response, 429, { error: 'Account request limit reached. Retry later.' }, { 'retry-after': isUpload ? '60' : '10' });
       const isIntelRoute = url.pathname === '/v1/intel' || url.pathname.startsWith('/v1/intel/');
@@ -220,7 +251,7 @@ export function createAriApi({ config, providers, schedule, research, conversati
         const voiceId = previewMatch[1];
         if (!config.availableVoiceIds.includes(voiceId)) return send(response, 409, { error: 'This voice is currently unavailable.' });
         const speed = Math.max(0.7, Math.min(1.2, Number(url.searchParams.get('speed')) || 1));
-        const preview = await providers.previewVoice(voiceId, speed);
+        const preview = await providers.previewVoice(voiceId, speed, { requestId: randomUUID(), accountId: identity.accountId });
         return send(response, 200, preview);
       }
 
@@ -281,8 +312,12 @@ export function createAriApi({ config, providers, schedule, research, conversati
         if (!job || job.accountId !== identity.accountId) return send(response, 404, { error: 'Recording was not found.' });
         if (!isProcessingAuthorized(job, config)) return send(response, 403, { error: 'Processing is disabled for this job or account.' });
         if (!['retryable_error', 'upload_retryable', 'speech_retryable'].includes(job.state)) return send(response, 409, { error: 'This recording is not waiting for retry.' });
+        if (job.pendingProviderRequest && providers.usageLedger?.snapshot) {
+          const usage = (await providers.usageLedger.snapshot()).entries.find(entry => entry.requestId === job.pendingProviderRequest.requestId);
+          if (usage && ['reserved', 'settled', 'ambiguous'].includes(usage.status)) return send(response, 409, { error: 'The previous provider result may already have been billed. Retry is blocked to prevent duplicate processing; reconcile the reservation before creating a new authorized attempt.', code: 'provider_outcome_requires_reconciliation' });
+        }
         if (job.state === 'upload_retryable') return send(response, 409, { error: 'Retry the durable mobile upload for this recording.' });
-        job.state = 'queued'; await saveJob(job);
+        job.state = 'queued'; delete job.pendingProviderRequest; delete job.nextRetryAt; await saveJob(job);
         if (!await scheduleAuthorized(job.id)) return send(response, 403, { id: job.id, state: job.state, error: 'Processing authorization changed before scheduling.' });
         return send(response, 202, publicJob(job));
       }
@@ -345,5 +380,19 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   await recoverJobs(id => setTimeout(() => void runProcessingJob(id, { providers, config }).catch(() => {}), 0), config);
   setInterval(() => void expireOldJobs({ providers, retentionDays: config.retentionDays }).catch(() => {}), 6 * 60 * 60 * 1000).unref();
   if (livekit.enabled) setInterval(() => void connect.releaseExpired().catch(() => {}), 2_000).unref();
+  let shuttingDown = false;
+  const shutdown = signal => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    process.stdout.write(`Ari API received ${signal}; draining HTTP requests.\n`);
+    server.close(error => {
+      if (error) {
+        process.stderr.write('Ari API graceful shutdown encountered an error.\n');
+        process.exitCode = 1;
+      }
+    });
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
   process.stdout.write(`Ari API listening on loopback port ${config.apiPort}.\n`);
 }

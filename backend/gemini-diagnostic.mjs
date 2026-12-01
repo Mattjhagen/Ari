@@ -135,6 +135,7 @@ function estimatedRequestCostUsd(usage) {
 }
 
 async function main() {
+  fail('Gemini generation is suspended. Use the explicitly authorized, budget-enforced provider pipeline for future synthetic acceptance.');
   assertCli();
   const config = await loadBackendConfig();
   if (!gatesOff(config)) fail('Refusing diagnostic because one or more global, live, synthetic, or provider authorization gates are already enabled.');

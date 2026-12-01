@@ -42,9 +42,11 @@
     ],
     "android": {
       "package": "com.mmg.field.dev",
-      "versionCode": 20,
+      "versionCode": 22,
       "permissions": [
         "android.permission.RECORD_AUDIO",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACTIVITY_RECOGNITION",
         "android.permission.READ_CALENDAR",

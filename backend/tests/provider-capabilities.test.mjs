@@ -17,6 +17,16 @@ const configured = {
   elevenLabs: { apiKey: 'fixture-secret', modelId: 'fixture-tts-model' },
 };
 
+test('minimal liveness endpoint is public and reveals no configuration', async () => {
+  const api = createAriApi({ config: { ...configured, apiTokenSecret: secret, apiRequestsPerMinute: 20 }, providers: { storage: {} } });
+  await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${api.address().port}/healthz`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { status: 'ok' });
+  } finally { await new Promise(resolve => api.close(resolve)); }
+});
+
 test('capability report distinguishes configured credentials from authorization and live health', () => {
   const report = providerCapabilityReport(configured);
   const gemini = report.providers.find(provider => provider.id === 'gemini');
@@ -66,7 +76,7 @@ test('provider factory blocks Gemini reasoning and ElevenLabs speech before netw
       availableVoiceIds: ['SAz9YHcvj6GT2YYXdXww'],
     });
     assert.throws(() => providers.analyzer.analyze({ text: 'Synthetic.', segments: [] }, 1000), error => error.code === 'provider_not_authorized');
-    await assert.rejects(() => providers.synthesize('Synthetic test speech.', 'SAz9YHcvj6GT2YYXdXww'), error => error.code === 'provider_not_authorized');
+    assert.throws(() => providers.synthesize('Synthetic test speech.', 'SAz9YHcvj6GT2YYXdXww'), error => error.code === 'provider_not_authorized');
     assert.equal(outbound, 0);
   } finally { globalThis.fetch = previousFetch; }
 });

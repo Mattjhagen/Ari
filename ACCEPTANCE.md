@@ -1,6 +1,29 @@
 # MMG Field acceptance
 
-## Ari AI v0.8.0 Preview 2 in progress
+## Permanent adaptive, foldable and cross-platform release gates
+
+- [ ] Validate screens against live logical window dimensions, safe areas, keyboard state and font scale; use `RESPONSIVE-DESIGN-STANDARD.md` and `FOLDABLE-DEVICE-STANDARD.md`.
+- [ ] Exercise compact/expanded layouts, orientation, split-window resizing and posture changes with automated/simulated geometry plus available platform emulators. Label each evidence type.
+- [ ] Preserve route, recorder, conversation, audio playback, transcript/evidence selection and processing state through resize/fold/activity recreation; an interrupted PTT hold must mute and release the floor.
+- [ ] Verify Android hinge avoidance when Jetpack WindowManager reports separating/occluding features; test fallback without posture signals.
+- [ ] Verify iPadOS/iOS safe areas, multitasking, Dynamic Type and supported traits on Xcode/iOS; shared source or Linux builds are not iOS acceptance.
+- [ ] Handoff lists physically tested device families/configurations. Do not claim foldable, tablet, DeX, iOS or future-device support unless that class was tested.
+- [ ] Native iOS App Shortcuts/Action Button/AudioRecordingIntent and ActivityKit recording Live Activity require iOS availability checks, one native recorder owner, explicit consent and physical iPhone verification.
+- [ ] Native iOS PTT requires Apple PushToTalk/Push Notifications capabilities, APNs setup and provisioning approval; test system channel, interruption and LiveKit audio behavior on physical iPhone before claiming support.
+
+Preview 4 evidence: Pixel 11 phone only, 1080×2424, 420 dpi, font scale 1.0, Dark/System appearance. No foldable, tablet, split-window, DeX or iOS testing was performed. See `artifacts/releases/ari-v0.8.0-preview.4-DEVELOPMENT-HANDOFF.md`.
+
+## Ari v0.8.0 Preview 4 — committed-source build and Pixel spot check (2026-11-30)
+
+- [x] Source commit/tag/branch verified as `ae9caab77f62f9cc04f768706b9cb1de6c29df7b`; Android package `com.mmg.field.dev`, version `0.8.0`, versionCode 20.
+- [x] TypeScript passed; mobile tests 48/48; backend tests 56/56; Gitleaks clean committed-source export 0 findings; handoff scan 0 findings.
+- [x] Android release build from isolated commit export succeeded. APK integrity, embedded bundle, Ari Ai label, package and signer continuity verified; checksum sidecar passes.
+- [x] In-place Pixel 11 update succeeded without clearing app data. Today, both orb mode swipes, Intel feed end clearance, Coaching, Settings, and launcher star/name were spot-checked.
+- [ ] Cloud reasoning/transcription and full recording-to-coaching remain unauthorized/unverified. Ari Connect has no configured membership and no two-client media test. Full responsive/a11y and iOS/foldable acceptance remain open.
+
+See the complete versioned handoff; this remains a partial development checkpoint.
+
+## Archived checkpoint — Ari AI v0.8.0 Preview 2 (historical record)
 
 - [x] Runtime AI provider calls are fail-closed behind a global backend switch and explicit provider allowlist. Credential presence alone cannot trigger inference/TTS.
 - [x] Authenticated capability report separates adapter implementation, configuration, task selection, request authorization and unchecked health; it returns no credentials or model IDs.

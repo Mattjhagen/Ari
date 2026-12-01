@@ -1,9 +1,11 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import NetInfo from '@react-native-community/netinfo';
 import { listRetryableRecordingSessions, listRecordingSessions, updateRecordingSession, deleteRecordingSession, type RecordingSession } from '@/persistence/database';
 import { calculateFileSha256, deleteRemoteRecording, getRemoteRecording, hasBackendCredentials, retryRemoteRecording, uploadRecording } from '@/services/ariApi';
 import { cleanupSensitiveTemporaryFiles, decryptRecordingToCache, deleteQueuedAudio, encryptedRecordingUri, storeEncryptedRecording } from '@/services/secureAudioQueue';
 import { audioSessionController } from '@/audio/sessionController';
 import { KeyedOperationLock } from '@/services/keyedOperationLock';
+import { canDeleteLocalRecording } from '@/services/recordingPolicy';
 
 const activeAccounts = new Set<string>();
 const recordingLock = new KeyedOperationLock();
@@ -17,13 +19,14 @@ export async function recoverInterruptedRecordings(accountId: string) {
     if (audioSessionController.isActiveSession(session.id)) continue;
     try {
       const completedCiphertext = await encryptedRecordingUri(session.id);
+      const localOnly = session.audioScope === 'field-consented';
       if (completedCiphertext) {
-        await updateRecordingSession(session.id, accountId, { localUri: completedCiphertext, uploadState: 'pending', processingState: 'interrupted', lastError: 'Ari recovered the encrypted recording after an interruption.' });
+        await updateRecordingSession(session.id, accountId, { localUri: completedCiphertext, uploadState: localOnly ? 'local_only' : 'pending', processingState: localOnly ? 'saved_local' : 'interrupted', lastError: localOnly ? 'Ari recovered the encrypted field recording. It remains on this device and is not uploaded or analyzed.' : 'Ari recovered the encrypted recording after an interruption.' });
         continue;
       }
       if (session.localUri && !session.localUri.endsWith('.ari')) {
         const encrypted = await storeEncryptedRecording(session.localUri, accountId, session.id);
-        await updateRecordingSession(session.id, accountId, { localUri: encrypted, uploadState: 'pending', processingState: 'interrupted', lastError: 'Ari recovered and encrypted the recording after an interruption.' });
+        await updateRecordingSession(session.id, accountId, { localUri: encrypted, uploadState: localOnly ? 'local_only' : 'pending', processingState: localOnly ? 'saved_local' : 'interrupted', lastError: localOnly ? 'Ari recovered and encrypted the field recording. It remains on this device and is not uploaded or analyzed.' : 'Ari recovered and encrypted the recording after an interruption.' });
         continue;
       }
       await updateRecordingSession(session.id, accountId, { uploadState: 'recording_recovery_error', processingState: 'interrupted', lastError: 'The interrupted audio file was not recoverable. Session details were retained; no upload was attempted.' });
@@ -39,12 +42,14 @@ export async function drainRecordingQueue(accountId: string, onChange?: () => vo
   activeAccounts.add(accountId);
   try {
     if (!await hasBackendCredentials(accountId)) return;
+    const network = await NetInfo.fetch();
+    if (!network.isConnected || network.details?.isConnectionExpensive === true) return;
     const all = await listRecordingSessions(accountId);
     for (const session of all.filter(item => item.uploadState === 'acknowledged' && item.localUri && item.jobId)) {
       await recordingLock.run(`${accountId}:${session.id}`, async () => {
         try {
           const remote = await getRemoteRecording(accountId, session.jobId!);
-          if (remote.upload.checksum === session.uploadChecksum && remote.upload.state === 'verified') {
+          if (canDeleteLocalRecording(remote, session.uploadChecksum)) {
             await FileSystem.deleteAsync(session.localUri!, { idempotent: true });
             await updateRecordingSession(session.id, accountId, { localUri: undefined });
           }
@@ -65,8 +70,8 @@ export async function drainRecordingQueue(accountId: string, onChange?: () => vo
           const receipt = await uploadRecording({ ...session, localUri: decrypted.uri }, checksum);
           if (receipt.checksum !== checksum) throw new Error('The backend receipt checksum did not match the local recording.');
           await updateRecordingSession(session.id, accountId, { uploadState: 'acknowledged', processingState: receipt.state, jobId: receipt.id, uploadChecksum: checksum, lastError: undefined });
-          if (session.localUri) await FileSystem.deleteAsync(session.localUri, { idempotent: true });
-          await updateRecordingSession(session.id, accountId, { localUri: undefined });
+          // Keep the encrypted local original until a later status refresh confirms
+          // completion and the same uploaded checksum.
         } catch (cause) {
           const message = cause instanceof Error ? cause.message : 'Upload failed.';
           const nextRetryAt = new Date(Date.now() + retryDelayMs(Math.max(1, attempts))).toISOString();
