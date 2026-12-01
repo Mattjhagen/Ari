@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
+import { randomUUID } from 'expo-crypto';
 import { useTheme } from '@/preferences/AppearanceContext';
-import { listRecordingSessions, saveRecordingSession, updateRecordingSession } from '@/persistence/database';
-import * as FileSystem from 'expo-file-system/legacy';
+import { getOrCreateFieldSession, listRecordingSessions, saveRecordingSession, updateRecordingSession } from '@/persistence/database';
 import { loadVoicePreference } from '@/onboarding/voicePreferences';
-import { assertLocalQueueCapacity, deleteQueuedAudio, storeEncryptedRecording } from '@/services/secureAudioQueue';
+import { assertLocalQueueCapacity, storeEncryptedRecording } from '@/services/secureAudioQueue';
 import { audioSessionController } from '@/audio/sessionController';
 import { RecordingStateGate, type RecordingStopOrigin } from '@/audio/recordingState';
 
@@ -35,15 +35,16 @@ async function requestVisibleRecordingNotification() {
   if (result !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow Ari notifications to start a visible, background-capable recording.');
 }
 
-export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordingChange, onDurationChange, visible = true }: { accountId: string; onLevel: (level: number) => void; onSaved: () => void; onRecordingChange?: (recording: boolean) => void; onDurationChange?: (durationMs: number) => void; visible?: boolean }) {
+export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordingChange, onDurationChange, orbAction, visible = true }: { accountId: string; onLevel: (level: number) => void; onSaved: () => void; onRecordingChange?: (recording: boolean) => void; onDurationChange?: (durationMs: number) => void; orbAction?: { current: (() => void) | null }; visible?: boolean }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [recording, setRecording] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [audioRoute, setAudioRoute] = useState('Checking microphone');
   const audioRouteRef = useRef(audioRoute);
   const currentUri = useRef<string | undefined>(undefined);
-  const startedAt = useRef<number>(0);
   const recordingId = useRef<string | null>(null);
   const recordingRef = useRef(false);
   const observedRecording = useRef(false);
@@ -56,20 +57,21 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   currentUri.current = recorder.uri ?? recorderState.url ?? undefined;
 
   useEffect(() => {
-    const db = recorderState.metering ?? -160;
+    const db = recording && !paused ? recorderState.metering ?? -160 : -160;
     onLevel(Math.max(0, Math.min(1, (db + 60) / 60)));
-  }, [recorderState.metering, onLevel]);
+  }, [recorderState.metering, onLevel, paused, recording]);
 
-  useEffect(() => {
-    onDurationChange?.(recording ? Math.max(recorderState.durationMillis ?? 0, Date.now() - startedAt.current) : 0);
-  }, [onDurationChange, recorderState.durationMillis, recording]);
+  const elapsedMs = recording ? recorderState.durationMillis ?? 0 : 0;
+  useEffect(() => { onDurationChange?.(elapsedMs); }, [onDurationChange, elapsedMs]);
 
   const stop = useCallback(async (interrupted = false, note?: string, requestedOrigin?: RecordingStopOrigin) => {
     const origin = requestedOrigin ?? (interrupted ? 'system-interruption' : undefined);
     if (finalizing.current || (!recordingRef.current && !recorder.isRecording) || !origin || !commandGate.current.beginStop(origin)) return;
     finalizing.current = true;
     recordingRef.current = false;
+    let durationMs = recorderState.durationMillis ?? 0;
     try {
+      durationMs = Math.max(recorder.getStatus().durationMillis, durationMs);
       try { await recorder.stop(); } catch (cause) {
         if (!recorder.uri && !recorderState.url) throw cause;
       }
@@ -79,32 +81,25 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       if (!sourceUri) throw new Error('The recording file was not finalized; the session metadata remains for recovery.');
       if (!id) throw new Error('The recording session metadata is missing.');
       let uri: string | undefined;
-      let encryptionError: string | undefined;
-      let cleanupError = false;
+      let encryptionFailed = false;
       try { uri = await storeEncryptedRecording(sourceUri, accountId, id); }
       catch {
-        encryptionError = 'The recording could not be encrypted and is not eligible for upload.';
-        try { await deleteQueuedAudio(sourceUri); cleanupError = (await FileSystem.getInfoAsync(sourceUri)).exists; }
-        catch { cleanupError = true; }
+        encryptionFailed = true;
       }
       const voice = await loadVoicePreference(accountId);
-      const current = await listRecordingSessions(accountId);
-      const existing = current.find(item => item.id === id);
-      const durationMs = Math.max(recorderState.durationMillis ?? 0, now - startedAt.current);
-      await saveRecordingSession({
-        id, accountId, createdAt: existing?.createdAt ?? new Date(startedAt.current).toISOString(), endedAt: new Date(now).toISOString(),
-        durationMs, localUri: uri, uploadState: encryptionError ? 'encryption_error' : 'pending',
-        processingState: interrupted ? 'interrupted' : 'queued', attempts: 0,
-        lastError: cleanupError ? 'Audio encryption failed and plaintext cleanup could not be confirmed. Keep the device private and contact support.' : encryptionError ?? note ?? (interrupted ? 'Audio was interrupted by the system; the finalized recording is preserved.' : undefined),
-        voiceId: voice.voiceId, voiceSpeed: voice.speed, audioScope: 'synthetic', audioRoute,
+      await updateRecordingSession(id, accountId, {
+        endedAt: new Date(now).toISOString(), durationMs, localUri: uri ?? sourceUri,
+        uploadState: encryptionFailed ? 'finalize_error' : 'pending',
+        processingState: interrupted || encryptionFailed ? 'interrupted' : 'queued',
+        lastError: encryptionFailed ? 'Audio is still in app storage. Ari will retry encryption on next launch.' : note,
+        voiceId: voice.voiceId, voiceSpeed: voice.speed, audioRoute,
       });
-      if (encryptionError) Alert.alert('Recording not uploaded', cleanupError ? 'A plaintext temporary file may remain in app storage. Keep the device private while Ari attempts cleanup.' : 'Ari removed the unencrypted temporary file. Session details remain visible, but the audio could not be recovered securely.');
-      recordingId.current = null;
+      if (encryptionFailed) Alert.alert('Recording saved for recovery', 'Ari will retry encrypting the audio on next launch. Keep the device private until then.');
       onSaved();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save recording.');
       if (recordingId.current) await updateRecordingSession(recordingId.current, accountId, {
-        uploadState: 'finalize_error', processingState: 'interrupted', durationMs: Math.max(0, Date.now() - startedAt.current),
+        uploadState: 'finalize_error', processingState: 'interrupted', durationMs,
         lastError: 'Recording finalization was interrupted. Ari will attempt recovery on next launch.',
       }).catch(() => {});
     } finally {
@@ -115,12 +110,14 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       commandGate.current.finishStop();
       recordingRef.current = false;
       observedRecording.current = false;
+      pausedRef.current = false;
+      setPaused(false);
       setRecording(false);
       onRecordingChange?.(false);
       onDurationChange?.(0);
       onLevel(0);
       setAudioRoute('Microphone idle');
-      void setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false, shouldPlayInBackground: false, playsInSilentMode: true });
+      void setAudioModeAsync({ allowsRecording: false, allowsBackgroundRecording: false, shouldPlayInBackground: false, playsInSilentMode: true }).catch(() => {});
     }
   }, [accountId, audioRoute, onDurationChange, onLevel, onRecordingChange, onSaved, recorder, recorderState.durationMillis, recorderState.url]);
 
@@ -131,7 +128,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
     if (recorderState.isRecording) observedRecording.current = true;
     if (recordingRef.current && recorderState.mediaServicesDidReset) {
       void stopRef.current(true, 'The operating system reset its audio service. The captured audio was finalized when possible.');
-    } else if (recordingRef.current && observedRecording.current && !recorderState.isRecording) {
+    } else if (recordingRef.current && !pausedRef.current && observedRecording.current && !recorderState.isRecording) {
       void stopRef.current(true, 'The operating system or audio service interrupted capture; the recording was finalized when possible.');
     }
   }, [recording, recorderState.isRecording, recorderState.mediaServicesDidReset]);
@@ -173,12 +170,12 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
         // Expo Audio's native microphone foreground service owns capture while JS is backgrounded.
         // Persist a checkpoint without stopping or encrypting the file that is still being written.
         void updateRecordingSession(id, accountId, {
-          durationMs: Math.max(0, Date.now() - startedAt.current),
+          durationMs: recorder.getStatus().durationMillis,
           localUri: currentUri.current,
           audioRoute: audioRouteRef.current,
         }).catch(() => {});
       } else if (state === 'active' && recordingRef.current) {
-        void updateRecordingSession(id!, accountId, { durationMs: Math.max(0, Date.now() - startedAt.current) }).catch(() => {});
+        void updateRecordingSession(id!, accountId, { durationMs: recorder.getStatus().durationMillis }).catch(() => {});
       }
     });
     return () => {
@@ -190,7 +187,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       const id = recordingId.current;
       if (recordingRef.current && id) {
         void updateRecordingSession(id, accountId, {
-          durationMs: Math.max(0, Date.now() - startedAt.current),
+          durationMs: recorder.getStatus().durationMillis,
           localUri: currentUri.current,
           processingState: 'interrupted',
           lastError: 'Recording ownership ended unexpectedly. Ari will recover the local audio at next startup when possible.',
@@ -200,7 +197,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   }, [accountId, recorder]);
 
   async function start() {
-    if (!commandGate.current.beginStart() || recordingRef.current || finalizing.current) return;
+    if (recordingRef.current || finalizing.current || !commandGate.current.beginStart()) return;
     setError(null);
     let acquiredId: string | undefined;
     try {
@@ -209,17 +206,21 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       const permission = await requestRecordingPermissionsAsync();
       if (!permission.granted) throw new Error('Microphone permission is required to record.');
       await requestVisibleRecordingNotification();
-      const id = `rec_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const id = `rec_${randomUUID()}`;
+      const fieldSessionId = await getOrCreateFieldSession(accountId);
       audioSessionController.acquire({ owner: 'sales-recording', accountId, sessionId: id });
       acquiredId = id;
       await setAudioModeAsync({ allowsRecording: true, allowsBackgroundRecording: true, shouldPlayInBackground: true, playsInSilentMode: true, interruptionMode: 'doNotMix' });
       await recorder.prepareToRecordAsync({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true, android: { ...RecordingPresets.HIGH_QUALITY.android, maxFileSize: MAX_RECORDING_FILE_BYTES } });
       const startTime = Date.now();
-      await saveRecordingSession({ id, accountId, createdAt: new Date(startTime).toISOString(), durationMs: 0, localUri: recorder.uri ?? undefined, uploadState: 'recording', processingState: 'recording', attempts: 0, audioScope: 'synthetic', audioRoute: undefined });
+      await saveRecordingSession({ id, accountId, fieldSessionId, createdAt: new Date(startTime).toISOString(), durationMs: 0, localUri: recorder.uri ?? undefined, uploadState: 'recording', processingState: 'recording', attempts: 0, audioScope: 'synthetic', audioRoute: undefined });
       recordingId.current = id;
-      startedAt.current = startTime;
       recordingRef.current = true;
       recorder.record();
+      if (!recorder.isRecording) {
+        await recorder.stop().catch(() => {});
+        throw new Error('The microphone did not start recording.');
+      }
       commandGate.current.markRecording();
       setRecording(true);
       onRecordingChange?.(true);
@@ -244,24 +245,56 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
     ], { cancelable: true });
   }
 
-  const elapsedMs = recording ? Math.max(recorderState.durationMillis ?? 0, Date.now() - startedAt.current) : 0;
+  function askToStart() {
+    Alert.alert('Synthetic recording only', 'Record a role-play or other synthetic test conversation. Customer conversations are not enabled for cloud processing.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Start synthetic recording', onPress: () => { void start(); } },
+    ]);
+  }
+
+  useEffect(() => {
+    if (!orbAction) return;
+    orbAction.current = visible ? (recording ? askToStop : askToStart) : null;
+    return () => { orbAction.current = null; };
+  });
+
+  function togglePause() {
+    if (finalizing.current || !recordingRef.current) return;
+    try {
+      if (pausedRef.current) {
+        observedRecording.current = false;
+        recorder.record();
+        if (!recorder.isRecording) throw new Error('The microphone could not resume.');
+      } else {
+        if (!recorder.isRecording) return;
+        recorder.pause();
+      }
+      pausedRef.current = !pausedRef.current;
+      setPaused(pausedRef.current);
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not change recording state.');
+    }
+  }
+
   const seconds = Math.max(0, Math.floor(elapsedMs / 1000));
   const elapsed = `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
   if (!visible && !recording) return null;
   return <View style={[styles.wrap, !visible && styles.floating]}>
     {recording ? <Pressable accessibilityRole="button" accessibilityLabel="End and save recording" accessibilityHint="Asks for confirmation before the recording ends" onPress={askToStop} style={[styles.button, styles.recording]}>
       <Text style={styles.buttonText}>End recording · {elapsed}</Text>
-    </Pressable> : visible ? <Pressable accessibilityRole="button" onPress={() => Alert.alert('Synthetic recording only', 'Record a role-play or other synthetic test conversation. Customer conversations are not enabled for cloud processing.', [
-      { text: 'Cancel', style: 'cancel' }, { text: 'Start synthetic recording', onPress: () => { void start(); } },
-    ])} style={styles.button}><Text style={styles.buttonText}>Start synthetic recording</Text></Pressable> : null}
-    <Text accessibilityLiveRegion="polite" style={styles.note}>{recording ? `Recording is visible in the Android notification · ${audioRoute}` : error ?? (visible ? 'Synthetic test recordings only\nCustomer recording and processing are disabled' : '')}</Text>
+    </Pressable> : visible ? <Pressable accessibilityRole="button" onPress={askToStart} style={styles.button}><Text style={styles.buttonText}>Start synthetic recording</Text></Pressable> : null}
+    {recording && Platform.OS === 'ios' && <Pressable accessibilityRole="button" onPress={togglePause} style={styles.button}>
+      <Text style={styles.buttonText}>{paused ? 'Resume recording' : 'Pause recording'}</Text>
+    </Pressable>}
+    <Text accessibilityLiveRegion="polite" style={styles.note}>{error ?? (recording ? paused ? 'Recording paused' : Platform.OS === 'android' ? `Recording is visible in the Android notification · ${audioRoute}` : `Recording · ${audioRoute}` : visible ? 'Synthetic test recordings only\nCustomer recording and processing are disabled' : '')}</Text>
   </View>;
 }
 
 function useStyles() { const { colors } = useTheme(); return useMemo(() => StyleSheet.create({
-  wrap: { width: '100%', alignItems: 'center', marginTop: 8, zIndex: 10 },
+  wrap: { width: '100%', alignItems: 'center', marginTop: 8, gap: 6, zIndex: 10 },
   floating: { position: 'absolute', left: 14, right: 14, bottom: 20, backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.goldMuted, borderRadius: 20, padding: 12 },
-  button: { backgroundColor: colors.buttonBackground, borderColor: colors.goldBorder, borderWidth: 1, borderRadius: 22, minHeight: 46, paddingHorizontal: 22, justifyContent: 'center' },
+  button: { backgroundColor: colors.buttonBackground, borderColor: colors.goldBorder, borderWidth: 1, borderRadius: 22, minHeight: 48, paddingHorizontal: 22, justifyContent: 'center' },
   recording: { borderColor: '#BA4E4A' },
   buttonText: { color: colors.buttonText, fontWeight: '500', textAlign: 'center' },
   note: { color: colors.muted, marginTop: 6, fontSize: 12, lineHeight: 18, textAlign: 'center', flexShrink: 1, width: '100%', maxWidth: 340 },

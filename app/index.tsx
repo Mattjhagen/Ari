@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState, Image, LayoutAnimation, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Alert, AppState, Image, LayoutAnimation, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -77,6 +77,7 @@ export default function Home() {
   const [activities, setActivities] = useState<Array<{ id: string; type: string; payload: Record<string, unknown>; createdAt: string; syncState: string }>>([]);
   const [recordings, setRecordings] = useState<RecordingSession[]>([]);
   const [audioLevel, setAudioLevel] = useState(0);
+  const orbRecordingAction = useRef<(() => void) | null>(null);
   const [recordingActive, setRecordingActive] = useState(false);
   const [recordingDurationMs, setRecordingDurationMs] = useState(0);
   const [connectMode, setConnectMode] = useState(false);
@@ -311,7 +312,7 @@ export default function Home() {
 
   const isToday = tab === 'Today';
   const visibleSurface = getVisibleSurface(tab, historyOpen);
-  const sessionState = preview ? 'listening' : 'idle';
+  const sessionState = preview || recordingActive ? 'listening' : 'idle';
   const orbSize = responsive.orbDiameter;
   const connectState: ConnectState = connectPresentation({ connected: connectMediaReady, connecting: connectLoading || connectMediaState === 'connecting', receiving: connectMediaState === 'receiving', busy: floorBusy, floorGranted, transportAvailable: connectTransportAvailable, requesting: floorRequesting });
   const connectStateLabel: Record<ConnectState, string> = { disconnected: 'Disconnected', connecting: 'Connecting', ready: 'Ready', requesting: 'Requesting speaking floor', transmitting: 'Transmitting', receiving: 'Receiving', busy: 'Channel busy', reconnecting: 'Reconnecting', muted: 'Muted', unavailable: 'Voice transport unavailable' };
@@ -330,7 +331,7 @@ export default function Home() {
           <View {...orbPanResponder.panHandlers} accessible accessibilityLabel={connectMode ? 'Ari Connect orb. Swipe right to return to Ari Intelligence.' : 'Ari Intelligence orb. Swipe left to open Ari Connect.'}>
             {connectMode ? <Pressable accessibilityRole="button" accessibilityLabel="Hold to transmit on the selected Ari Connect channel. Release to stop." delayLongPress={350} onLongPress={() => void startConnectFloor()} onPressOut={() => void stopConnectFloor()}>
               <ParticleOrb state={floorGranted ? 'speaking' : floorRequesting ? 'processing' : 'idle'} palette="connect" size={orbSize} audioLevel={0} />
-            </Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={preview ? 'End animation preview' : 'Tap the orb to start an animation preview'} onPress={() => setPreview(active => !active)}>
+            </Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={Platform.OS === 'ios' && profile ? recordingActive ? 'End synthetic recording' : 'Start synthetic recording' : preview ? 'End animation preview' : 'Tap the orb to start an animation preview'} onPress={() => { if (Platform.OS === 'ios' && profile) orbRecordingAction.current?.(); else setPreview(active => !active); }}>
               <ParticleOrb state={sessionState} palette="intelligence" size={orbSize} audioLevel={audioLevel} />
             </Pressable>}
           </View>
@@ -349,7 +350,7 @@ export default function Home() {
             <Text style={styles.agentName} numberOfLines={1} adjustsFontSizeToFit>{agentName}</Text>
             <>{preview ? <Text style={styles.orbStatus}>Listening preview · microphone off</Text> : <OrbPrompt paused={historyOpen} />}</>
             {!preview && <Pressable accessibilityRole="button" accessibilityLabel="Start a private text conversation with Ari" onPress={() => void openNewPrivateConversation()} style={{ marginTop: 10, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.goldMuted, borderRadius: 22 }}><Ionicons name="chatbubble-outline" size={16} color={colors.goldBright} /><Text style={{ color: colors.goldBright, fontSize: 14 }}>Talk with Ari · Private</Text></Pressable>}
-            {profile && <NativeRecordingControl key={`recording-${profile.accountId}`} visible={isToday && !preview && !connectMode} accountId={profile.accountId} onLevel={setAudioLevel} onRecordingChange={setRecordingActive} onDurationChange={setRecordingDurationMs} onSaved={() => { setActivityRevision(n => n + 1); void listRecordingSessions(profile.accountId).then(setRecordings); }} />}
+            {profile && <NativeRecordingControl key={`recording-${profile.accountId}`} visible={isToday && !preview && !connectMode} accountId={profile.accountId} orbAction={Platform.OS === 'ios' ? orbRecordingAction : undefined} onLevel={setAudioLevel} onRecordingChange={setRecordingActive} onDurationChange={setRecordingDurationMs} onSaved={() => { setActivityRevision(n => n + 1); void listRecordingSessions(profile.accountId).then(setRecordings); }} />}
           </>}
         </View>
         {!preview && !connectMode && preferences.todayCards.length > 0 && <TodayCards enabled={preferences.todayCards} dismissed={preferences.dismissedTodayCards} onDismiss={(kind) => { void update({ dismissedTodayCards: [...preferences.dismissedTodayCards, kind] }); }} />}

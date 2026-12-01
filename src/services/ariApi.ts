@@ -18,7 +18,7 @@ export type RemoteRecording = {
 export type IntelCategory = 'for-you' | 'industry' | 'technology' | 'sales' | 'local' | 'business' | 'personal';
 export type IntelArticle = {
   id: string; title: string; publisher: string; canonicalUrl: string; publishedAt: string; retrievedAt: string;
-  imageUrl?: string; imageAlt?: string; imageAttribution?: string; imageProvenance?: 'rss-media-thumbnail' | 'rss-media-content' | 'rss-image-enclosure' | 'rss-embedded-image' | 'open-graph' | 'twitter-card' | 'json-ld-article-image'; imageRights?: 'publisher-permitted' | 'public-domain' | 'licensed' | 'disabled'; imageRightsUrl?: string; description: string; topics: string[]; categories: IntelCategory[]; sourceId: string;
+  imageUrl?: string; imageAlt?: string; imageAttribution?: string; imageProvenance?: 'rss-media-thumbnail' | 'rss-media-content' | 'rss-image-enclosure' | 'rss-embedded-image' | 'open-graph' | 'twitter-card' | 'json-ld-article-image'; imageRights?: 'publisher-permitted' | 'public-domain' | 'licensed' | 'disabled'; imageRightsUrl?: string; imageWidth?: number; imageHeight?: number; imageContentType?: string; imageValidationStatus?: 'feed-metadata-only'; imageCacheAllowed?: boolean; description: string; topics: string[]; categories: IntelCategory[]; sourceId: string;
   score?: number; relevanceReason?: string; matchedTopics?: string[]; saved?: boolean; feedback?: string | null;
   summary?: null; summaryState?: 'unavailable'; sourceExcerpt?: string | null;
 };
@@ -203,6 +203,12 @@ export async function calculateFileSha256(uri: string) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+export class RecordingUploadError extends Error {
+  constructor(message: string, readonly status: number, readonly retryAt?: number) {
+    super(message);
+  }
+}
+
 export async function uploadRecording(session: RecordingSession, expectedChecksum: string) {
   if (!session.localUri) throw new Error('The pending recording file is missing.');
   const [base, token, currentChecksum] = await Promise.all([
@@ -220,10 +226,21 @@ export async function uploadRecording(session: RecordingSession, expectedChecksu
       'x-voice-id': session.voiceId ?? 'SAz9YHcvj6GT2YYXdXww', 'x-voice-speed': String(session.voiceSpeed ?? 1),
     },
   });
+  if (result.status < 200 || result.status >= 300) {
+    const retryAfter = Object.entries(result.headers).find(([name]) => name.toLowerCase() === 'retry-after')?.[1];
+    const retryAt = result.status === 429 && retryAfter
+      ? /^\d+$/.test(retryAfter) ? Date.now() + Number(retryAfter) * 1000 : Date.parse(retryAfter)
+      : undefined;
+    let message = result.status === 401 ? 'The Ari session expired. Sign in to retry.' : `Ari upload failed (${result.status}).`;
+    try {
+      const failure = JSON.parse(result.body) as { error?: string };
+      if (result.status !== 401 && typeof failure.error === 'string') message = failure.error;
+    } catch { /* the HTTP status still classifies the failure */ }
+    throw new RecordingUploadError(message, result.status, Number.isFinite(retryAt) ? retryAt : undefined);
+  }
   let body: RemoteRecording;
   try { body = JSON.parse(result.body) as RemoteRecording; } catch { throw new Error(`Ari upload returned an invalid response (${result.status}).`); }
-  if (result.status < 200 || result.status >= 300) throw new Error('error' in body ? String((body as unknown as { error: string }).error) : `Ari upload failed (${result.status}).`);
-  if (body.upload?.checksum !== currentChecksum || !['verified', 'processing'].includes(body.upload?.state)) throw new Error('Ari did not confirm the uploaded checksum.');
+  if (body.upload?.checksum !== currentChecksum || body.upload.state !== 'verified') throw new Error('Ari did not confirm the uploaded checksum.');
   return { ...body, checksum: currentChecksum };
 }
 
