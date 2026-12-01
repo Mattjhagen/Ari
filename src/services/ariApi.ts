@@ -5,6 +5,24 @@ import type { RecordingSession } from '@/persistence/database';
 
 const API_BASE_KEY = 'ari.api.baseUrl';
 const TOKEN_KEY = (accountId: string) => `ari.api.token.${Array.from(accountId, c => c.codePointAt(0)?.toString(16)).join('-')}`;
+const FIELD_AUTH_CACHE_KEY = (accountId: string) => `ari.field.auth.${Array.from(accountId, c => c.codePointAt(0)?.toString(16)).join('-')}`;
+const FIELD_RECORDING_CONSENT_VERSION = 'field-recording-consent-v1';
+const FIELD_UPLOAD_CONSENT_VERSION = 'field-cloud-upload-consent-v1';
+
+export class AriApiError extends Error {
+  constructor(message: string, readonly status: number, readonly retryAfterMs?: number) {
+    super(message);
+    this.name = 'AriApiError';
+  }
+}
+
+function retryAfterMilliseconds(value: string | null) {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(7 * 24 * 60 * 60_000, seconds * 1000);
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, Math.min(7 * 24 * 60 * 60_000, date - Date.now())) : undefined;
+}
 
 export type RemoteRecording = {
   id: string; state: string; createdAt: string; updatedAt?: string; durationMs: number;
@@ -18,7 +36,7 @@ export type RemoteRecording = {
 export type IntelCategory = 'for-you' | 'industry' | 'technology' | 'sales' | 'local' | 'business' | 'personal';
 export type IntelArticle = {
   id: string; title: string; publisher: string; canonicalUrl: string; publishedAt: string; retrievedAt: string;
-  imageUrl?: string; imageAlt?: string; imageAttribution?: string; imageProvenance?: 'rss-media-thumbnail' | 'rss-media-content' | 'rss-image-enclosure' | 'rss-embedded-image' | 'open-graph' | 'twitter-card' | 'json-ld-article-image'; imageRights?: 'publisher-permitted' | 'public-domain' | 'licensed' | 'disabled'; imageRightsUrl?: string; imageWidth?: number; imageHeight?: number; imageContentType?: string; imageValidationStatus?: 'feed-metadata-only'; imageCacheAllowed?: boolean; description: string; topics: string[]; categories: IntelCategory[]; sourceId: string;
+  imageUrl?: string; imageOriginalUrl?: string; imageAlt?: string; imageAttribution?: string; imagePublisher?: string; imageSourceType?: string; imageProvenance?: 'rss-media-thumbnail' | 'rss-media-content' | 'rss-image-enclosure' | 'rss-embedded-image' | 'open-graph' | 'twitter-card' | 'json-ld-article-image' | 'licensed-library'; imageRights?: 'publisher-permitted' | 'public-domain' | 'licensed' | 'disabled'; imageRightsUrl?: string; imageLicense?: string; imagePermissionStatus?: string; imageWidth?: number; imageHeight?: number; imageBytes?: number; imageChecksum?: string; imageContentType?: string; imageValidationStatus?: 'validated' | 'metadata-unverified'; imageValidatedAt?: string; imageCacheStatus?: 'hit' | 'stored' | 'not-permitted' | 'client-cache-eligible'; imageCacheAllowed?: boolean; imageCacheId?: string; imageContext?: 'publisher-editorial' | 'illustrative-topic'; visualType?: 'editorial-image' | 'licensed-topic-photography' | 'category-artwork'; visualFallbackCategory?: string; visualFallbackId?: string; visualFallbackLabel?: string; description: string; topics: string[]; categories: IntelCategory[]; sourceId: string;
   score?: number; relevanceReason?: string; matchedTopics?: string[]; saved?: boolean; feedback?: string | null;
   summary?: null; summaryState?: 'unavailable'; sourceExcerpt?: string | null;
 };
@@ -88,7 +106,16 @@ export async function getPrivateConversation(accountId: string, conversationId: 
 export async function sendPrivateMessage(accountId: string, conversationId: string, text: string, articleId?: string) {
   const idempotencyKey = `${Date.now().toString(36)}-${(await Crypto.randomUUID()).replaceAll('-', '')}`;
   const response = await authenticatedRequest(accountId, `/v1/conversations/${encodeURIComponent(conversationId)}/messages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, idempotencyKey, ...(articleId ? { articleId } : {}) }) });
-  if (!response.ok) throw new Error(`Ari could not answer this message (${response.status}). Your message is saved and can be retried.`);
+  if (!response.ok) {
+    let detail = '';
+    try { detail = String((await response.json() as { error?: unknown }).error ?? ''); } catch { /* status still determines the safe fallback */ }
+    const message = response.status === 403 && /provider requests are disabled|unauthorized for groq/i.test(detail)
+      ? 'Groq is configured but the backend provider authorization gate is closed. Your saved message can be retried after the gate is enabled.'
+      : response.status === 403
+        ? 'This session lacks private conversation permission. Ari will restore the draft if the service did not save it.'
+        : `Ari could not answer this message (${response.status}). If saved, the message can be retried.`;
+    throw new AriApiError(message, response.status);
+  }
   return (await response.json() as { conversation: PrivateConversation }).conversation;
 }
 
@@ -194,6 +221,36 @@ export async function validateBackendSession(accountId: string) {
   return true;
 }
 
+export type RecordingAuthorization = { fieldCapture: boolean; fieldUpload: boolean; fieldProcessing: boolean; retentionDays: number };
+
+function tokenExpiry(token: string | null, accountId: string) {
+  try {
+    if (!token) return 0;
+    const payload = JSON.parse(globalThis.atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return payload.sub === accountId && Number.isInteger(payload.exp) ? payload.exp * 1000 : 0;
+  } catch { return 0; }
+}
+
+/** Fetch current server grants; retain only the capture permission for offline local recording until this bearer token expires. */
+export async function getRecordingAuthorization(accountId: string): Promise<RecordingAuthorization> {
+  const token = await SecureStore.getItemAsync(TOKEN_KEY(accountId));
+  try {
+    const response = await authenticatedRequest(accountId, '/v1/session');
+    if (!response.ok) throw new AriApiError(`Recording permissions are unavailable (${response.status}).`, response.status);
+    const body = await response.json() as { accountId: string; recordingAuthorization?: RecordingAuthorization };
+    if (body.accountId !== accountId || !body.recordingAuthorization) throw new Error('Backend recording permissions do not match this account.');
+    await SecureStore.setItemAsync(FIELD_AUTH_CACHE_KEY(accountId), JSON.stringify({ ...body.recordingAuthorization, expiresAt: tokenExpiry(token, accountId) }), { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
+    return body.recordingAuthorization;
+  } catch (error) {
+    const cached = await SecureStore.getItemAsync(FIELD_AUTH_CACHE_KEY(accountId));
+    try {
+      const value = JSON.parse(cached ?? 'null');
+      if (value && value.expiresAt > Date.now() && value.expiresAt <= tokenExpiry(token, accountId)) return value as RecordingAuthorization;
+    } catch { /* No valid cached server permission; field capture stays unavailable offline. */ }
+    throw error;
+  }
+}
+
 export async function calculateFileSha256(uri: string) {
   const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
   const binary = globalThis.atob(base64);
@@ -210,19 +267,41 @@ export async function uploadRecording(session: RecordingSession, expectedChecksu
   ]);
   if (!base || !token) throw new Error('Connect an authenticated Ari backend in Settings.');
   if (currentChecksum !== expectedChecksum) throw new Error('Local recording checksum changed before upload.');
-  const metadata = encodeURIComponent(JSON.stringify({ createdAt: session.createdAt, durationMs: session.durationMs }));
+  const fieldUpload = session.audioScope === 'field-consented';
+  if (fieldUpload && (!session.consentAcknowledgedAt || !session.fieldUploadConsentAt)) throw new Error('Field upload requires recording consent and separate private-upload consent.');
+  let uploadGrant: string | undefined;
+  if (fieldUpload) {
+    const file = await FileSystem.getInfoAsync(session.localUri);
+    if (!file.exists || !file.size) throw new Error('The finalized recording size could not be verified.');
+    if (!session.fieldSessionId) throw new Error('The field session identifier is missing; recording remains on this device.');
+    const response = await authenticatedRequest(session.accountId, '/v1/recordings/upload-grants', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordingId: session.id, fieldSessionId: session.fieldSessionId, checksum: currentChecksum, bytes: file.size, mimeType: 'audio/mp4', durationMs: session.durationMs, createdAt: session.createdAt, consentVersion: FIELD_RECORDING_CONSENT_VERSION, consentAcknowledgedAt: session.consentAcknowledgedAt, uploadConsentVersion: FIELD_UPLOAD_CONSENT_VERSION, uploadConsentAcknowledgedAt: session.fieldUploadConsentAt }) });
+    if (!response.ok) throw new AriApiError(response.status === 403 ? 'Private field upload is not enabled for this account. The encrypted recording remains on this device.' : `A private upload grant could not be issued (${response.status}).`, response.status, retryAfterMilliseconds(response.headers.get('retry-after')));
+    const grant = await response.json() as { grant?: string };
+    if (!grant.grant) throw new Error('The backend returned no field upload grant.');
+    uploadGrant = grant.grant;
+  }
+  const metadata = encodeURIComponent(JSON.stringify({ createdAt: session.createdAt, durationMs: session.durationMs, ...(fieldUpload ? { fieldSessionId: session.fieldSessionId, consentVersion: FIELD_RECORDING_CONSENT_VERSION, consentAcknowledgedAt: session.consentAcknowledgedAt, uploadConsentVersion: FIELD_UPLOAD_CONSENT_VERSION, uploadConsentAcknowledgedAt: session.fieldUploadConsentAt } : {}) }));
   const result = await FileSystem.uploadAsync(`${base}/v1/recordings`, session.localUri, {
     httpMethod: 'POST', uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
     headers: {
       authorization: `Bearer ${token}`, 'content-type': 'audio/mp4', 'x-recording-id': session.id,
       'x-content-sha256': currentChecksum, 'x-recording-metadata': metadata,
-      'x-ari-audio-scope': session.audioScope === 'synthetic' ? 'synthetic' : 'unverified',
+      'x-ari-audio-scope': session.audioScope === 'synthetic' ? 'synthetic' : fieldUpload ? 'field-consented' : 'unverified',
+      ...(uploadGrant ? { 'x-ari-upload-grant': uploadGrant } : {}),
       'x-voice-id': session.voiceId ?? 'SAz9YHcvj6GT2YYXdXww', 'x-voice-speed': String(session.voiceSpeed ?? 1),
     },
   });
   let body: RemoteRecording;
   try { body = JSON.parse(result.body) as RemoteRecording; } catch { throw new Error(`Ari upload returned an invalid response (${result.status}).`); }
-  if (result.status < 200 || result.status >= 300) throw new Error('error' in body ? String((body as unknown as { error: string }).error) : `Ari upload failed (${result.status}).`);
+  if (result.status < 200 || result.status >= 300) {
+    const serverMessage = 'error' in body ? String((body as unknown as { error: string }).error) : `Ari upload failed (${result.status}).`;
+    const message = result.status === 403
+      ? 'The backend denied recording authorization. Your encrypted local recording is preserved; resolve the account or synthetic-processing permission before retrying.'
+      : result.status === 401
+        ? 'The Ari session expired. Sign in again before retrying this upload.'
+        : serverMessage;
+    throw new AriApiError(message, result.status, retryAfterMilliseconds(result.headers?.['Retry-After'] ?? result.headers?.['retry-after'] ?? null));
+  }
   if (body.upload?.checksum !== currentChecksum || !['verified', 'processing'].includes(body.upload?.state)) throw new Error('Ari did not confirm the uploaded checksum.');
   return { ...body, checksum: currentChecksum };
 }

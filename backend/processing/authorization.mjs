@@ -6,6 +6,18 @@ export function isProcessingAuthorized(job, config) {
   if (job.synthetic === true) {
     return config.syntheticProcessingEnabled === true && asSet(config.syntheticAccountIds).has(job.accountId);
   }
+  if (job.audioScope === 'field-consented') {
+    const authorizedProviders = asSet(config.authorizedCloudProviders);
+    return job.fieldProcessingAuthorization?.grantedAt != null
+      && config.fieldProcessingEnabled === true
+      && asSet(config.fieldProcessingAccountIds).has(job.accountId)
+      && config.liveProcessingEnabled === true
+      && asSet(config.liveAccountIds).has(job.accountId)
+      && config.cloudProviderCallsEnabled === true
+      && authorizedProviders.has(config.transcriptionProvider)
+      && authorizedProviders.has(config.analysisProvider)
+      && Boolean(config.usageLedger);
+  }
   return config.liveProcessingEnabled === true && asSet(config.liveAccountIds).has(job.accountId);
 }
 

@@ -3,6 +3,9 @@ export type AudioPlayerPort = {
   replace(source: { uri: string }): void;
   play(): void;
   seekTo(seconds: number): Promise<void>;
+  preparePlayback?(): Promise<void>;
+  waitUntilLoaded?(): Promise<void>;
+  waitUntilPlaying?(): Promise<void>;
 };
 
 /** Guards native player calls and invalidates async loads when their owner changes. */
@@ -58,10 +61,17 @@ export class AudioPlaybackLifecycle {
     try {
       return await this.withNativeLock(async () => {
         if (!this.active || generation !== this.generation || this.pendingOwner !== owner) return false;
+        await this.player.preparePlayback?.();
+        if (!this.active || generation !== this.generation || this.pendingOwner !== owner) return false;
         this.player.replace({ uri });
+        await this.player.waitUntilLoaded?.();
+        if (!this.active || generation !== this.generation || this.pendingOwner !== owner) return false;
         if (range) await this.player.seekTo(range.startMs / 1000);
         if (!this.active || generation !== this.generation || this.pendingOwner !== owner) return false;
         this.player.play();
+        try { await this.player.waitUntilPlaying?.(); }
+        catch (error) { this.player.pause(); throw error; }
+        if (!this.active || generation !== this.generation || this.pendingOwner !== owner) { this.player.pause(); return false; }
         this.playing = true;
         this.currentOwner = owner;
         this.pendingOwner = null;

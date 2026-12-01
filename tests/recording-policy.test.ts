@@ -1,8 +1,10 @@
 import { canDeleteLocalRecording, isUploadEligible } from '@/services/recordingPolicy';
 
 describe('field recording preservation and upload policy', () => {
-  it('keeps field-consented and legacy recordings outside the synthetic upload queue', () => {
+  it('requires separate upload consent for field audio and excludes unverified legacy audio', () => {
     expect(isUploadEligible('field-consented')).toBe(false);
+    expect(isUploadEligible('field-consented', 'not-a-timestamp')).toBe(false);
+    expect(isUploadEligible('field-consented', new Date().toISOString())).toBe(true);
     expect(isUploadEligible('unverified')).toBe(false);
     expect(isUploadEligible('synthetic')).toBe(true);
   });

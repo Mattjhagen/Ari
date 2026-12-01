@@ -31,9 +31,9 @@ function attribute(block, tagName, name) {
   return match?.[2];
 }
 
-function safeHttpsUrl(value) {
+function safeHttpsUrl(value, base) {
   try {
-    const url = new URL(value.trim());
+    const url = new URL(value.trim(), base);
     if (url.protocol !== 'https:' || url.username || url.password || url.port || !url.hostname || url.hostname.endsWith('.local') || url.hostname === 'localhost') return undefined;
     if (isIP(url.hostname) && !isPublicAddress(url.hostname)) return undefined;
     url.hash = '';
@@ -59,9 +59,9 @@ function itemLink(block, kind) {
   return decodeXml(tag(block, 'link') ?? '');
 }
 
-function itemImage(block, allowedHosts) {
-  const dimensions = (element, name) => {
-    const raw = attribute(element, name, 'width') ?? attribute(element, name, 'medium');
+function itemImages(block, allowedHosts, articleUrl) {
+  const dimension = (element, name, key) => {
+    const raw = attribute(element, name, key);
     const parsed = Number(raw);
     return Number.isInteger(parsed) && parsed > 0 && parsed <= 20_000 ? parsed : undefined;
   };
@@ -70,11 +70,11 @@ function itemImage(block, allowedHosts) {
       const name = match[0].match(/<([\w:.-]+)/)?.[1] ?? 'content';
       const type = attribute(match[0], name, 'type')?.toLowerCase();
       const medium = attribute(match[0], name, 'medium')?.toLowerCase();
-      return { url: attribute(match[0], name, 'url'), type, medium, width: dimensions(match[0], name), height: dimensions(match[0], name), provenance: 'rss-media-content', priority: 0 };
+      return { url: attribute(match[0], name, 'url'), type, medium, width: dimension(match[0], name, 'width'), height: dimension(match[0], name, 'height'), provenance: 'rss-media-content', priority: 0 };
     }),
-    ...[...block.matchAll(/<enclosure\b[^>]*\/?\s*>/gi)].filter(match => /^image\/(?:jpeg|png|webp|avif)$/i.test(attribute(match[0], 'enclosure', 'type') ?? '')).map(match => ({ url: attribute(match[0], 'enclosure', 'url'), type: attribute(match[0], 'enclosure', 'type')?.toLowerCase(), width: dimensions(match[0], 'enclosure'), height: dimensions(match[0], 'enclosure'), provenance: 'rss-image-enclosure', priority: 1 })),
-    ...[...block.matchAll(/<(?:media:)?thumbnail\b[^>]*\/?\s*>/gi)].map(match => { const name = match[0].match(/<([\w:.-]+)/)?.[1] ?? 'thumbnail'; return { url: attribute(match[0], name, 'url'), width: dimensions(match[0], name), height: dimensions(match[0], name), provenance: 'rss-media-thumbnail', priority: 2 }; }),
-    ...[...block.matchAll(/<img\b[^>]*>/gi)].map(match => ({ url: attribute(match[0], 'img', 'src'), alt: attribute(match[0], 'img', 'alt'), width: dimensions(match[0], 'img'), height: dimensions(match[0], 'img'), provenance: 'rss-embedded-image', priority: 3 })),
+    ...[...block.matchAll(/<enclosure\b[^>]*\/?\s*>/gi)].filter(match => /^image\/(?:jpeg|png|webp)$/i.test(attribute(match[0], 'enclosure', 'type') ?? '')).map(match => ({ url: attribute(match[0], 'enclosure', 'url'), type: attribute(match[0], 'enclosure', 'type')?.toLowerCase(), width: dimension(match[0], 'enclosure', 'width'), height: dimension(match[0], 'enclosure', 'height'), provenance: 'rss-image-enclosure', priority: 1 })),
+    ...[...block.matchAll(/<(?:media:)?thumbnail\b[^>]*\/?\s*>/gi)].map(match => { const name = match[0].match(/<([\w:.-]+)/)?.[1] ?? 'thumbnail'; return { url: attribute(match[0], name, 'url'), width: dimension(match[0], name, 'width'), height: dimension(match[0], name, 'height'), provenance: 'rss-media-thumbnail', priority: 2 }; }),
+    ...[...block.matchAll(/<img\b[^>]*>/gi)].map(match => ({ url: attribute(match[0], 'img', 'src'), alt: attribute(match[0], 'img', 'alt'), width: dimension(match[0], 'img', 'width'), height: dimension(match[0], 'img', 'height'), provenance: 'rss-embedded-image', priority: 3 })),
   ].filter(candidate => {
     if (candidate.type && !/^image\/(?:jpeg|png|webp|avif)$/i.test(candidate.type)) return false;
     if (candidate.medium && candidate.medium !== 'image') return false;
@@ -82,13 +82,16 @@ function itemImage(block, allowedHosts) {
     return true;
   }).sort((a, b) => a.priority - b.priority || (b.width ?? 0) * (b.height ?? 0) - (a.width ?? 0) * (a.height ?? 0));
   const credit = decodeXml(tag(block, 'credit') ?? '').slice(0, 180) || undefined;
+  const results = [];
   for (const candidate of candidates) {
-    const value = candidate.url && safeHttpsUrl(candidate.url);
+    const value = candidate.url && safeHttpsUrl(decodeXml(candidate.url), articleUrl);
     if (!value) continue;
     const host = new URL(value).hostname.toLowerCase();
-    if (allowedHosts.some(allowed => host === allowed || host.endsWith(`.${allowed}`))) return { url: value, provenance: candidate.provenance, attribution: credit, alt: candidate.alt ? decodeXml(candidate.alt).slice(0, 240) : undefined, width: candidate.width, height: candidate.height, contentType: candidate.type, validationStatus: 'feed-metadata-only' };
+    const pathname = new URL(value).pathname.toLowerCase();
+    if (/\b(logo|avatar|favicon|tracking|pixel|advert|banner|icon)\b/i.test(`${candidate.alt ?? ''} ${pathname}`)) continue;
+    if (allowedHosts.some(allowed => host === allowed || host.endsWith(`.${allowed}`))) results.push({ url: value, provenance: candidate.provenance, attribution: credit, alt: candidate.alt ? decodeXml(candidate.alt).slice(0, 240) : undefined, width: candidate.width, height: candidate.height, contentType: candidate.type, validationStatus: 'metadata-unverified' });
   }
-  return undefined;
+  return results;
 }
 
 function metaValue(html, property) {
@@ -133,7 +136,7 @@ export function parseArticlePageImage(html, source) {
     } catch { /* Malformed third-party JSON-LD is untrusted optional metadata. */ }
   }
   for (const candidate of candidates) {
-    const url = candidate.raw && safeHttpsUrl(decodeXml(candidate.raw));
+      const url = candidate.raw && safeHttpsUrl(decodeXml(candidate.raw), source.pageUrl);
     if (!url) continue;
     const hostname = new URL(url).hostname.toLowerCase();
     if (hosts.some(host => hostname === host || hostname.endsWith(`.${host}`))) {
@@ -165,14 +168,17 @@ export function parseSyndicationFeed(xml, source, { now = Date.now(), maxArticle
     const author = decodeXml(tag(block, 'creator') ?? tag(block, 'author') ?? '').slice(0, 100) || undefined;
     const id = createHash('sha256').update(link).digest('hex');
     const imagePolicy = source.imagePolicy ?? 'disabled';
-    const image = ['publisher-permitted', 'public-domain', 'licensed'].includes(imagePolicy) ? itemImage(block, (source.imageHosts ?? source.allowedHosts ?? []).map(host => host.toLowerCase())) : undefined;
+    const imageCandidates = ['publisher-permitted', 'public-domain', 'licensed'].includes(imagePolicy) ? itemImages(block, (source.imageHosts ?? source.allowedHosts ?? []).map(host => host.toLowerCase()), link) : [];
+    const image = imageCandidates[0];
     articles.push({
       id, title, publisher: source.publisher, canonicalUrl: link,
       publishedAt: new Date(publishedMs).toISOString(), retrievedAt: new Date(now).toISOString(),
       // Rights are an explicit source policy, independent of network allowlisting.
       imageUrl: image?.url, imageAlt: image?.alt, imageAttribution: image?.attribution, imageProvenance: image?.provenance,
       imageWidth: image?.width, imageHeight: image?.height, imageContentType: image?.contentType,
-      imageValidationStatus: image?.validationStatus, imageCacheAllowed: false,
+      imageValidationStatus: image?.validationStatus, imageCacheAllowed: source.imagePermissionReview?.cache === true,
+      imagePermissionStatus: source.imagePermissionReview?.verificationStatus ?? 'review-required',
+      imageCandidates,
       imageRights: imagePolicy, imageRightsUrl: source.imageRightsUrl, description,
       topics: [...new Set([...(source.topics ?? []), ...[...block.matchAll(/<(?:category|dc:subject)\b[^>]*>([\s\S]*?)<\/(?:category|dc:subject)\s*>/gi)].map(match => decodeXml(match[1]).toLowerCase()).filter(Boolean)])].slice(0, 16),
       categories: [...new Set(source.categories ?? [])], sourceId: source.id, author,
@@ -195,7 +201,7 @@ export function validateResearchSources(sources) {
     if (!['disabled', 'publisher-permitted', 'public-domain', 'licensed'].includes(imagePolicy)) throw new Error(`Research source ${source.id} has an unsupported image rights policy.`);
     const imagePermissionReview = source.imagePermissionReview;
     if (imagePolicy !== 'disabled') {
-      if (imagePermissionReview?.verificationStatus !== 'verified' || imagePermissionReview.imageDisplay !== 'permitted' || imagePermissionReview.directLink !== true || typeof imagePermissionReview.cache !== 'boolean' || typeof imagePermissionReview.attribution !== 'string' || !imagePermissionReview.attribution.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(imagePermissionReview.reviewedOn ?? '')) throw new Error(`Research source ${source.id} needs verified image display, direct-link and cache permissions before enabling images.`);
+      if (imagePermissionReview?.verificationStatus !== 'verified' || imagePermissionReview.imageDisplay !== 'permitted' || imagePermissionReview.directLink !== true || imagePermissionReview.serverFetch !== true || typeof imagePermissionReview.cache !== 'boolean' || typeof imagePermissionReview.attribution !== 'string' || !imagePermissionReview.attribution.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(imagePermissionReview.reviewedOn ?? '')) throw new Error(`Research source ${source.id} needs verified display, direct-link, server-fetch and cache permissions before enabling images.`);
       let policyUrl;
       try { policyUrl = new URL(imagePermissionReview.policyUrl); } catch { throw new Error(`Research source ${source.id} needs an HTTPS image policy reference.`); }
       if (policyUrl.protocol !== 'https:' || policyUrl.username || policyUrl.password || !hosts.includes(policyUrl.hostname.toLowerCase())) throw new Error(`Research source ${source.id} image policy reference must use its allowlisted publisher host.`);

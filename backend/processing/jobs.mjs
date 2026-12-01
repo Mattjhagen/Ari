@@ -80,12 +80,15 @@ export async function listJobs(accountId) {
 }
 
 export async function expireOldJobs({ providers, retentionDays }) {
-  const threshold = Date.now() - Math.max(1, retentionDays) * 86_400_000;
+  const now = Date.now();
   const jobs = await listJobs();
   for (const job of jobs) {
     await withJobLock(job.id, async () => {
       const current = await readJob(job.id);
-      if (!current || ['deleted', 'expired'].includes(current.state) || new Date(current.receivedAt ?? current.createdAt).getTime() >= threshold) return;
+      if (!current || ['deleted', 'expired'].includes(current.state)) return;
+      const days = Math.max(1, current.retentionDays ?? retentionDays);
+      const threshold = now - days * 86_400_000;
+      if (new Date(current.receivedAt ?? current.createdAt).getTime() >= threshold) return;
       for (const key of new Set([current.audio?.key, current.debrief?.key, current.pendingAudioKey, current.pendingDebriefKey].filter(Boolean))) await providers.storage.remove(key);
       current.state = 'expired'; current.transcript = undefined; current.coaching = undefined; current.audio = undefined; current.debrief = undefined;
       delete current.pendingAudioKey; delete current.pendingDebriefKey;
@@ -94,14 +97,16 @@ export async function expireOldJobs({ providers, retentionDays }) {
   }
 }
 
-export async function createUploadJob({ id = randomUUID(), accountId, checksum, bytes, mimeType, durationMs, createdAt }) {
+export async function createUploadJob({ id = randomUUID(), accountId, checksum, bytes, mimeType, durationMs, createdAt, fieldSessionId, audioScope = 'synthetic', consentAcknowledgedAt, uploadConsentAcknowledgedAt, retentionDays }) {
   if (!safeId(id)) throw new Error('Invalid recording identifier.');
   const existing = await readJob(id);
   if (existing) {
-    if (existing.accountId !== accountId || existing.expectedChecksum !== checksum) throw new Error('Recording identifier conflicts with existing content.');
+    if (existing.accountId !== accountId || existing.expectedChecksum !== checksum || (existing.audioScope ?? (existing.synthetic ? 'synthetic' : 'unverified')) !== audioScope
+      || (audioScope === 'field-consented' && existing.fieldSessionId !== fieldSessionId)
+      || (audioScope === 'field-consented' && (existing.consentAcknowledgedAt !== consentAcknowledgedAt || existing.uploadConsentAcknowledgedAt !== uploadConsentAcknowledgedAt))) throw new Error('Recording identifier conflicts with existing content.');
     return { job: existing, duplicate: true };
   }
-  const job = { id, accountId, state: 'uploading', synthetic: true, createdAt: createdAt || new Date().toISOString(), receivedAt: new Date().toISOString(), durationMs, mimeType, bytes, expectedChecksum: checksum, attempts: 0, stateVersion: 1 };
+  const job = { id, accountId, state: 'uploading', synthetic: audioScope === 'synthetic', audioScope, ...(audioScope === 'field-consented' ? { fieldSessionId, consentAcknowledgedAt, uploadConsentAcknowledgedAt, retentionDays, fieldProcessingAuthorization: null } : {}), createdAt: createdAt || new Date().toISOString(), receivedAt: new Date().toISOString(), durationMs, mimeType, bytes, expectedChecksum: checksum, attempts: 0, stateVersion: 1 };
   await persist(job);
   return { job, duplicate: false };
 }
@@ -192,6 +197,16 @@ async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4
           job.lastError = `Provider rate limit reached; recording is preserved and retry is scheduled after ${Math.ceil(delayMs / 1000)} seconds.`;
           delete job.pendingProviderRequest;
           await saveJob(job); scheduleDurableRetry(id, { providers, config, maxAttempts, sleep }, Date.parse(job.nextRetryAt)); break;
+        }
+        if (status === 401 || status === 403) {
+          // Authorization failures are not transient provider outages. Preserve
+          // the audio and any completed upstream stage, but require an explicit
+          // retry after an operator changes authorization.
+          job.state = 'authorization_blocked';
+          job.lastError = `Cloud provider authorization failed (HTTP ${status}). The original audio is preserved; retry manually after credentials or authorization are corrected.`;
+          delete job.nextRetryAt;
+          await saveJob(job);
+          return;
         }
         if (![503].includes(status) || attempt === maxAttempts) break;
         job.state = 'retry_wait'; await saveJob(job);

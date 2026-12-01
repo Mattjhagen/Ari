@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressa
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/preferences/AppearanceContext';
-import { cancelPrivateResponse, deletePrivateConversation, getPrivateConversation, listPrivateConversations, retryPrivateMessage, sendPrivateMessage, updatePrivateConversation, type PrivateConversation } from '@/services/ariApi';
+import { cancelPrivateResponse, createPrivateConversation, deletePrivateConversation, getPrivateConversation, listPrivateConversations, retryPrivateMessage, sendPrivateMessage, updatePrivateConversation, type PrivateConversation } from '@/services/ariApi';
 
 export function ConversationHistoryList({ accountId, onNew, onOpen }: { accountId: string; onNew: () => void; onOpen: (id: string) => void }) {
   const { colors } = useTheme();
@@ -48,7 +48,7 @@ export function ConversationHistoryList({ accountId, onNew, onOpen }: { accountI
   </View>;
 }
 
-export function PrivateConversationPanel({ visible, accountId, conversationId, onClose }: { visible: boolean; accountId: string; conversationId: string | null; onClose: () => void }) {
+export function PrivateConversationPanel({ visible, accountId, conversationId, onConversationCreated, onClose }: { visible: boolean; accountId: string; conversationId: string | null; onConversationCreated: (id: string) => void; onClose: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [conversation, setConversation] = useState<PrivateConversation | null>(null);
@@ -56,6 +56,8 @@ export function PrivateConversationPanel({ visible, accountId, conversationId, o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    setConversation(null);
+    setError(null);
     if (!visible || !conversationId) return;
     let active = true;
     void getPrivateConversation(accountId, conversationId).then(value => { if (active) { setConversation(value); setError(null); } }, reason => { if (active) setError(reason instanceof Error ? reason.message : 'Conversation could not be opened.'); });
@@ -63,12 +65,30 @@ export function PrivateConversationPanel({ visible, accountId, conversationId, o
   }, [visible, accountId, conversationId]);
   const submit = async () => {
     const text = draft.trim();
-    if (!text || !conversation || busy) return;
+    if (!text || busy) return;
     setDraft(''); setBusy(true); setError(null);
-    try { setConversation(await sendPrivateMessage(accountId, conversation.id, text)); }
+    let target = conversation;
+    try {
+      if (!target) {
+        if (conversationId !== null) return;
+        target = await createPrivateConversation(accountId);
+        setConversation(target);
+      }
+      setConversation(await sendPrivateMessage(accountId, target.id, text));
+      if (conversationId === null) onConversationCreated(target.id);
+    }
     catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Ari is unavailable. Your message remains saved.');
-      try { setConversation(await loadConversation(accountId, conversation.id)); } catch { /* retain last known durable view */ }
+      if (target) {
+        try {
+          const saved = await loadConversation(accountId, target.id);
+          setConversation(saved);
+          onConversationCreated(target.id);
+          const latestUser = [...(saved.messages ?? [])].reverse().find(message => message.role === 'user');
+          if (!latestUser || latestUser.content !== text) setDraft(text);
+          else if (latestUser.state === 'complete' && saved.generationState === 'ready') setError(null);
+        } catch { setDraft(text); /* retain the last durable view and the unsaved draft */ }
+      } else setDraft(text);
     } finally { setBusy(false); }
   };
   const cancel = async () => {
@@ -83,13 +103,20 @@ export function PrivateConversationPanel({ visible, accountId, conversationId, o
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Ari could not retry the response.'); try { setConversation(await loadConversation(accountId, conversation.id)); } catch { /* keep current */ } }
     finally { setBusy(false); }
   };
-  return <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+  const close = () => {
+    if (conversation && conversation.messages?.length === 0 && conversation.generationState === 'idle') {
+      void deletePrivateConversation(accountId, conversation.id).catch(() => {});
+    }
+    setDraft('');
+    onClose();
+  };
+  return <Modal visible={visible} animationType="slide" onRequestClose={close}>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View style={[styles.modal, { backgroundColor: colors.background, paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 12) }]}>
-      <View style={[styles.modalHeader, { borderBottomColor: colors.line }]}><Pressable accessibilityRole="button" accessibilityLabel="Close private conversation" onPress={onClose} style={styles.back}><Ionicons name="arrow-back" size={24} color={colors.goldBright} /></Pressable><View style={{ flex: 1 }}><Text style={[styles.modalEyebrow, { color: colors.goldBright }]}>PRIVATE · TEXT</Text><Text numberOfLines={1} style={[styles.modalTitle, { color: colors.cream }]}>{conversation?.title ?? 'Talk with Ari'}</Text></View></View>
+      <View style={[styles.modalHeader, { borderBottomColor: colors.line }]}><Pressable accessibilityRole="button" accessibilityLabel="Close private conversation" onPress={close} style={styles.back}><Ionicons name="arrow-back" size={24} color={colors.goldBright} /></Pressable><View style={{ flex: 1 }}><Text style={[styles.modalEyebrow, { color: colors.goldBright }]}>PRIVATE · TEXT</Text><Text numberOfLines={1} style={[styles.modalTitle, { color: colors.cream }]}>{conversation?.title ?? 'Talk with Ari'}</Text></View></View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.messageList} keyboardShouldPersistTaps="handled">
         {!conversation && !error && <ActivityIndicator color={colors.goldBright} />}
-        {conversation?.messages?.map(message => <View key={message.id} style={[styles.message, { backgroundColor: message.role === 'assistant' ? colors.panel : colors.surfaceRaised, borderColor: colors.line, alignSelf: message.role === 'assistant' ? 'flex-start' : 'flex-end' }]}><Text style={[styles.messageRole, { color: message.role === 'assistant' ? colors.goldBright : colors.purpleMuted }]}>{message.role === 'assistant' ? 'ARI' : 'YOU'}</Text><Text selectable style={[styles.messageText, { color: colors.cream }]}>{message.content}</Text>{message.provenance && <Text style={[styles.provenance, { color: colors.muted }]}>{message.provenance.provider}{message.provenance.model ? ` · ${message.provenance.model}` : ''}</Text>}</View>)}
+        {conversation?.messages?.slice().sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).map(message => <View key={message.id} style={[styles.message, { backgroundColor: message.role === 'assistant' ? colors.panel : colors.surfaceRaised, borderColor: colors.line, alignSelf: message.role === 'assistant' ? 'flex-start' : 'flex-end' }]}><Text style={[styles.messageRole, { color: message.role === 'assistant' ? colors.goldBright : colors.purpleMuted }]}>{message.role === 'assistant' ? 'ARI' : 'YOU'}</Text><Text selectable style={[styles.messageText, { color: colors.cream }]}>{message.content}</Text>{message.provenance && <Text style={[styles.provenance, { color: colors.muted }]}>{message.provenance.provider}{message.provenance.model ? ` · ${message.provenance.model}` : ''}</Text>}</View>)}
         {busy && <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>Ari is thinking…</Text>}
       </ScrollView>
       {error && <View style={styles.errorRow}><Text accessibilityRole="alert" style={[styles.error, { color: colors.muted }]}>{error}</Text>{conversation?.generationState === 'retryable' && <Pressable accessibilityRole="button" onPress={() => void retry()}><Text style={{ color: colors.goldBright }}>Retry</Text></Pressable>}</View>}

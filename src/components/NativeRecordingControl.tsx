@@ -5,10 +5,13 @@ import { useTheme } from '@/preferences/AppearanceContext';
 import { getOrCreateFieldSession, listRecordingSessions, saveRecordingSession, updateRecordingSession } from '@/persistence/database';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Crypto from 'expo-crypto';
+import * as Location from 'expo-location';
 import { loadVoicePreference } from '@/onboarding/voicePreferences';
+import { getRecordingAuthorization } from '@/services/ariApi';
 import { assertLocalQueueCapacity, deleteQueuedAudio, storeEncryptedRecording } from '@/services/secureAudioQueue';
 import { audioSessionController } from '@/audio/sessionController';
 import { RecordingStateGate, type RecordingStopOrigin } from '@/audio/recordingState';
+import { InteractionSegmentation, type BoundarySuggestion, type InteractionLocation } from '@/services/interactionSegmentation';
 
 // Keep aligned with backend ARI_MAX_RECORDING_DURATION_MINUTES and the bounded
 // single-request upload limit. Long-session chunking is a separate milestone.
@@ -40,6 +43,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   const styles = useStyles();
   const { colors } = useTheme();
   const [recording, setRecording] = useState(false);
+  const [boundarySuggestion, setBoundarySuggestion] = useState<BoundarySuggestion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [audioRoute, setAudioRoute] = useState('Checking microphone');
   const audioRouteRef = useRef(audioRoute);
@@ -51,6 +55,12 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   const recordingRef = useRef(false);
   const observedRecording = useRef(false);
   const finalizing = useRef(false);
+  const boundaryPaused = useRef(false);
+  const pauseStartedAt = useRef(0);
+  const totalPausedMs = useRef(0);
+  const locationSubscription = useRef<Location.LocationSubscription | null>(null);
+  const lastLocation = useRef<InteractionLocation | null>(null);
+  const segmenter = useRef(new InteractionSegmentation());
   const commandGate = useRef(new RecordingStateGate());
   const stopRef = useRef<(interrupted?: boolean, note?: string, origin?: RecordingStopOrigin) => Promise<void>>(async () => {});
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
@@ -58,10 +68,41 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   audioRouteRef.current = audioRoute;
   currentUri.current = recorder.uri ?? recorderState.url ?? undefined;
 
+  const pauseForBoundaryReview = useCallback((suggestion: BoundarySuggestion) => {
+    if (!recordingRef.current || boundaryPaused.current || finalizing.current) return;
+    try {
+      recorder.pause();
+      boundaryPaused.current = true;
+      pauseStartedAt.current = Date.now();
+      setBoundarySuggestion(suggestion);
+      onRecordingChange?.(false);
+      setAudioRoute('Microphone paused · review interaction boundary');
+    } catch { /* If pause is unsupported, preserve capture and ask for a manual boundary. */ }
+  }, [onRecordingChange, recorder]);
+
+  const resumeSameInteraction = useCallback(() => {
+    if (!recordingRef.current || !boundaryPaused.current || finalizing.current) return;
+    try {
+      recorder.record();
+      totalPausedMs.current += Math.max(0, Date.now() - pauseStartedAt.current);
+      pauseStartedAt.current = 0;
+      boundaryPaused.current = false;
+      setBoundarySuggestion(null);
+      segmenter.current.resumeSameInteraction(Date.now());
+      onRecordingChange?.(true);
+      setAudioRoute('Microphone active');
+    } catch { setError('Ari could not resume this interaction. Finish and save it, then start again only after confirming consent.'); }
+  }, [onRecordingChange, recorder]);
+
   useEffect(() => {
     const db = recorderState.metering ?? -160;
-    onLevel(Math.max(0, Math.min(1, (db + 60) / 60)));
-  }, [recorderState.metering, onLevel]);
+    const level = Math.max(0, Math.min(1, (db + 60) / 60));
+    onLevel(level);
+    if (recordingRef.current && recordingScope.current === 'field-consented' && !boundaryPaused.current) {
+      const suggestion = segmenter.current.observeAudio(level, Date.now());
+      if (suggestion) pauseForBoundaryReview(suggestion);
+    }
+  }, [recorderState.metering, onLevel, pauseForBoundaryReview]);
 
   useEffect(() => {
     onDurationChange?.(recording ? Math.max(recorderState.durationMillis ?? 0, Date.now() - startedAt.current) : 0);
@@ -94,16 +135,20 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       const voice = await loadVoicePreference(accountId);
       const current = await listRecordingSessions(accountId);
       const existing = current.find(item => item.id === id);
-      const durationMs = Math.max(recorderState.durationMillis ?? 0, now - startedAt.current);
+      const pausedMs = totalPausedMs.current + (boundaryPaused.current ? Math.max(0, now - pauseStartedAt.current) : 0);
+      const durationMs = Math.max(recorderState.durationMillis ?? 0, now - startedAt.current - pausedMs);
       await saveRecordingSession({
         id, accountId, createdAt: existing?.createdAt ?? new Date(startedAt.current).toISOString(), endedAt: new Date(now).toISOString(),
         durationMs, localUri: uri, uploadState: encryptionError ? 'encryption_error' : scope === 'field-consented' ? 'local_only' : 'pending',
         processingState: scope === 'field-consented' ? 'saved_local' : interrupted ? 'interrupted' : 'queued', attempts: 0,
         lastError: cleanupError ? 'Audio encryption failed and plaintext cleanup could not be confirmed. Keep the device private and contact support.' : encryptionError ?? (scope === 'field-consented' ? 'Field audio is encrypted on this device only. Cloud upload and AI processing are disabled.' : note ?? (interrupted ? 'Audio was interrupted by the system; the finalized recording is preserved.' : undefined)),
         voiceId: voice.voiceId, voiceSpeed: voice.speed, audioScope: scope, consentAcknowledgedAt: consentAcknowledgedAt.current, audioRoute,
+        locationLatitude: lastLocation.current?.latitude, locationLongitude: lastLocation.current?.longitude, locationAccuracyM: lastLocation.current?.accuracyMeters,
+        estimatedAddress: existing?.estimatedAddress, addressConfidence: existing?.addressConfidence, outcome: existing?.outcome, followUp: existing?.followUp,
       });
       if (encryptionError) Alert.alert('Recording not uploaded', cleanupError ? 'A plaintext temporary file may remain in app storage. Keep the device private while Ari attempts cleanup.' : 'Ari removed the unencrypted temporary file. Session details remain visible, but the audio could not be recovered securely.');
       recordingId.current = null;
+      locationSubscription.current?.remove(); locationSubscription.current = null;
       onSaved();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save recording.');
@@ -115,7 +160,10 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       const id = recordingId.current;
       if (id) audioSessionController.release(id);
       recordingId.current = null;
+      locationSubscription.current?.remove(); locationSubscription.current = null;
       finalizing.current = false;
+      boundaryPaused.current = false; pauseStartedAt.current = 0; totalPausedMs.current = 0; lastLocation.current = null;
+      setBoundarySuggestion(null);
       commandGate.current.finishStop();
       recordingRef.current = false;
       observedRecording.current = false;
@@ -133,9 +181,9 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   useEffect(() => {
     if (!recording) return;
     if (recorderState.isRecording) observedRecording.current = true;
-    if (recordingRef.current && recorderState.mediaServicesDidReset) {
+    if (recordingRef.current && !boundaryPaused.current && recorderState.mediaServicesDidReset) {
       void stopRef.current(true, 'The operating system reset its audio service. The captured audio was finalized when possible.');
-    } else if (recordingRef.current && observedRecording.current && !recorderState.isRecording) {
+    } else if (recordingRef.current && !boundaryPaused.current && observedRecording.current && !recorderState.isRecording) {
       void stopRef.current(true, 'The operating system or audio service interrupted capture; the recording was finalized when possible.');
     }
   }, [recording, recorderState.isRecording, recorderState.mediaServicesDidReset]);
@@ -208,6 +256,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
     setError(null);
     let acquiredId: string | undefined;
     try {
+      if (scope === 'field-consented' && !(await getRecordingAuthorization(accountId)).fieldCapture) throw new Error('Field capture is not provisioned for this account. The backend owner must grant the field-capture scope; no audio was recorded.');
       const queuedSessions = await listRecordingSessions(accountId);
       await assertLocalQueueCapacity(queuedSessions.map(session => session.localUri));
       const permission = await requestRecordingPermissionsAsync();

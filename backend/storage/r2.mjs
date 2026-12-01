@@ -30,8 +30,12 @@ export function createR2Storage(config) {
         try { previousSize = (await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }))).ContentLength ?? 0; }
         catch (error) { if (!['NotFound', 'NoSuchKey', '404'].includes(error?.name) && error?.$metadata?.httpStatusCode !== 404) throw error; }
         await storageBytes(Math.max(0, data.length - previousSize));
-        const contentType = key.endsWith('.mp3') ? 'audio/mpeg' : key.endsWith('.wav') ? 'audio/wav' : 'audio/mp4';
-        await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: data, ContentLength: data.length, ContentType: contentType, Metadata: { ...metadata, sha256: checksum } }));
+        const requestedContentType = typeof metadata.contentType === 'string' ? metadata.contentType.toLowerCase() : '';
+        const inferredContentType = key.endsWith('.mp3') ? 'audio/mpeg' : key.endsWith('.wav') ? 'audio/wav' : key.endsWith('.png') ? 'image/png' : key.endsWith('.webp') ? 'image/webp' : key.endsWith('.jpg') || key.endsWith('.jpeg') ? 'image/jpeg' : 'audio/mp4';
+        const contentType = requestedContentType || inferredContentType;
+        if (contentType.startsWith('image/') && !['image/jpeg','image/png','image/webp'].includes(contentType)) throw new Error('R2 image content type is not supported.');
+        const { contentType: _contentType, ...customMetadata } = metadata;
+        await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: data, ContentLength: data.length, ContentType: contentType, Metadata: { ...customMetadata, sha256: checksum } }));
         return { key, checksum, bytes: data.length };
       });
     },

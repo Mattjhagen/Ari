@@ -4,8 +4,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArticlePageImage, parseSyndicationFeed, scoreArticles, validateResearchSources } from '../research/feed-parser.mjs';
-import { fetchPublicArticlePage, fetchPublicFeed, isPublicAddress } from '../research/safe-fetch.mjs';
+import { fetchAuthorizedArticleImage, fetchPublicArticlePage, fetchPublicFeed, isPublicAddress } from '../research/safe-fetch.mjs';
 import { createResearchService } from '../research/service.mjs';
+import { curatedLicensedImages, resolveLicensedTopicImage } from '../research/licensed-imagery.mjs';
 import { createResearchScheduler } from '../research/scheduler.mjs';
 import { createAriApi } from '../server.mjs';
 import { issueMobileToken } from '../auth.mjs';
@@ -21,7 +22,7 @@ test('RSS and Atom parsing validates dates, strips feed markup and canonicalizes
   assert.match(parsed[0].description, /Discovery practice & skills/);
   const imageFeed = rss.replace('<description><![CDATA[Discovery practice &amp; skills]]></description>', '<description>Discovery</description><enclosure url="https://news.example.test/image.jpg" type="image/jpeg"/>');
   assert.equal(parseSyndicationFeed(imageFeed, source, { now: Date.parse('2026-11-29T12:00:00Z') })[0].imageUrl, undefined);
-  const licensed = { ...source, imagePolicy: 'licensed', imageHosts: ['news.example.test'], imageRightsUrl: 'https://news.example.test/terms', imagePermissionReview: { verificationStatus: 'verified', imageDisplay: 'permitted', directLink: true, cache: false, attribution: 'Credit the publisher and photographer where supplied', policyUrl: 'https://news.example.test/terms', reviewedOn: '2026-11-30' } };
+  const licensed = { ...source, imagePolicy: 'licensed', imageHosts: ['news.example.test'], imageRightsUrl: 'https://news.example.test/terms', imagePermissionReview: { verificationStatus: 'verified', imageDisplay: 'permitted', directLink: true, serverFetch: true, cache: false, attribution: 'Credit the publisher and photographer where supplied', policyUrl: 'https://news.example.test/terms', reviewedOn: '2026-11-30' } };
   const imageResult = parseSyndicationFeed(imageFeed, licensed, { now: Date.parse('2026-11-29T12:00:00Z') })[0];
   assert.equal(imageResult.imageUrl, 'https://news.example.test/image.jpg');
   assert.equal(imageResult.imageRights, 'licensed');
@@ -29,7 +30,7 @@ test('RSS and Atom parsing validates dates, strips feed markup and canonicalizes
   const mediaArticle = parseSyndicationFeed(media, licensed, { now: Date.parse('2026-11-29T12:00:00Z') })[0];
   assert.equal(mediaArticle.imageProvenance, 'rss-media-content');
   assert.equal(mediaArticle.imageAttribution, 'Photographer');
-  assert.equal(mediaArticle.imageValidationStatus, 'feed-metadata-only');
+  assert.equal(mediaArticle.imageValidationStatus, 'metadata-unverified');
   assert.equal(mediaArticle.imageCacheAllowed, false);
   const qualityFeed = media.replace('type="image/jpeg"', 'type="image/svg+xml"').replace('url="https://news.example.test/thumb.jpg"', 'url="https://news.example.test/tiny.jpg" width="1" height="1"');
   assert.equal(parseSyndicationFeed(qualityFeed, licensed, { now: Date.parse('2026-11-29T12:00:00Z') })[0].imageUrl, undefined);
@@ -40,7 +41,7 @@ test('RSS and Atom parsing validates dates, strips feed markup and canonicalizes
   const jsonLd = '<script type="application/ld+json">{"@type":"NewsArticle","image":{"url":"https://news.example.test/jsonld.jpg","creditText":"Publisher archive"}}</script>';
   assert.deepEqual(parseArticlePageImage(jsonLd, { ...licensed, openGraphImagesAllowed: true }), { url: 'https://news.example.test/jsonld.jpg', provenance: 'json-ld-article-image', alt: undefined, attribution: 'Publisher archive', rights: 'licensed', width: undefined, height: undefined, validationStatus: 'page-metadata-only', cacheAllowed: false });
   assert.throws(() => validateResearchSources([{ ...source, imagesAllowed: true }]), /explicit image rights policy/);
-  assert.throws(() => validateResearchSources([{ ...licensed, imagePermissionReview: { ...licensed.imagePermissionReview, verificationStatus: 'review-required' } }]), /verified image display/);
+  assert.throws(() => validateResearchSources([{ ...licensed, imagePermissionReview: { ...licensed.imagePermissionReview, verificationStatus: 'review-required' } }]), /verified display/);
   const atom = `<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Atom story</title><link rel="alternate" href="https://news.example.test/atom"/><updated>2026-11-29T10:00:00Z</updated><summary>Useful context</summary></entry></feed>`;
   assert.equal(parseSyndicationFeed(atom, source, { now: Date.parse('2026-11-29T12:00:00Z') })[0].title, 'Atom story');
   assert.throws(() => parseSyndicationFeed('<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss/>', source), /forbidden XML/);
@@ -60,6 +61,27 @@ test('source registry and safe fetch reject untrusted or private targets before 
   const page = await fetchPublicArticlePage('https://news.example.test/story', imageSource, { resolver: async () => [{ address: '8.8.8.8', family: 4 }], requestFn: (_url, options, callback) => { const response = { statusCode: 200, headers: { 'content-type': 'text/html; charset=utf-8' }, on(event, handler) { if (event === 'end') queueMicrotask(handler); if (event === 'data') queueMicrotask(() => handler(Buffer.from('<html/>'))); }, resume() {} }; callback(response); return { on() {}, end() {} }; } });
   assert.match(page.body, /html/);
   await assert.rejects(fetchPublicArticlePage('https://attacker.example/story', imageSource, { resolver: async () => [{ address: '8.8.8.8', family: 4 }], requestFn: () => { throw new Error('must not request'); } }), /allowlist/);
+});
+
+test('publisher image bytes require explicit permission, public pinned hosts, valid image signatures and bounded dimensions', async () => {
+  const sourceWithImageRights = {
+    ...source, imagePolicy: 'licensed', imageHosts: ['images.example.test'],
+    imagePermissionReview: { verificationStatus: 'verified', imageDisplay: 'permitted', directLink: true, serverFetch: true, cache: false, attribution: 'Publisher credit required', policyUrl: 'https://news.example.test/terms', reviewedOn: '2026-11-30' },
+  };
+  const png = Buffer.alloc(512);
+  Buffer.from([137,80,78,71,13,10,26,10]).copy(png, 0);
+  png.write('IHDR', 12, 'ascii'); png.writeUInt32BE(640, 16); png.writeUInt32BE(360, 20);
+  const requestFn = (_url, _options, callback) => {
+    const response = { statusCode: 200, headers: { 'content-type': 'image/png', 'content-length': String(png.length) }, on(event, handler) { if (event === 'data') queueMicrotask(() => handler(png)); if (event === 'end') queueMicrotask(handler); }, resume() {} };
+    callback(response); return { on() {}, end() {} };
+  };
+  const image = await fetchAuthorizedArticleImage('https://images.example.test/story.png', sourceWithImageRights, { resolver: async () => [{ address: '8.8.8.8', family: 4 }], requestFn, minDomainIntervalMs: 0 });
+  assert.equal(image.contentType, 'image/png'); assert.equal(image.width, 640); assert.equal(image.height, 360); assert.equal(image.bytes, 512);
+  let requests = 0;
+  await assert.rejects(fetchAuthorizedArticleImage('https://images.example.test/story.png', { ...sourceWithImageRights, imagePermissionReview: { ...sourceWithImageRights.imagePermissionReview, serverFetch: false } }, { resolver: async () => { requests += 1; return [{ address: '8.8.8.8', family: 4 }]; }, requestFn }), /not explicitly authorized/);
+  await assert.rejects(fetchAuthorizedArticleImage('https://images.example.test/story.png', sourceWithImageRights, { resolver: async () => [{ address: '127.0.0.1', family: 4 }], requestFn: () => { throw new Error('must not request'); }, minDomainIntervalMs: 0 }), /non-public/);
+  await assert.rejects(fetchAuthorizedArticleImage('https://images.example.test/story.png', sourceWithImageRights, { resolver: async () => [{ address: '8.8.8.8', family: 4 }], requestFn: (_url, _options, callback) => { callback({ statusCode: 200, headers: { 'content-type': 'text/html' }, resume() {} }); return { on() {}, end() {} }; }, minDomainIntervalMs: 0 }), /unsupported content type/);
+  assert.equal(requests, 0);
 });
 
 test('ranking is deterministic, topic-aware, category-aware and applies negative feedback', () => {
@@ -92,6 +114,66 @@ test('Intel articles refresh from real-shaped feed data, cache offline, and pers
     assert.ok(accountA.preferences.topics.includes('home improvement'));
     assert.equal((await restarted.detail('account-a', article.id)).summaryState, 'unavailable');
     assert.equal((await restarted.refresh()).cached, true); assert.equal(calls, 1);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('authorized validated article imagery is cached in private storage, attributed, and returned with a fallback contract', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ari-intel-images-'));
+  const imageSource = {
+    ...source, imagePolicy: 'licensed', imageHosts: ['news.example.test'], imageRightsUrl: 'https://news.example.test/terms',
+    imagePermissionReview: { verificationStatus: 'verified', imageDisplay: 'permitted', directLink: true, serverFetch: true, cache: true, attribution: 'Photographer credit required', policyUrl: 'https://news.example.test/terms', reviewedOn: '2026-11-30' },
+  };
+  const imageFeed = rss.replace('<description><![CDATA[Discovery practice &amp; skills]]></description>', '<description>Discovery</description><media:content url="https://news.example.test/story.jpg" type="image/jpeg"/><media:credit>Fixture Photographer</media:credit>');
+  const bytes = Buffer.alloc(512, 0x01); let stored;
+  const storage = {
+    async head() { if (!stored) throw Object.assign(new Error('missing'), { name: 'NotFound' }); return { Metadata: { sha256: stored.checksum }, ContentLength: stored.bytes.length }; },
+    async put(key, body, metadata) { stored = { key, bytes: Buffer.from(body), checksum: metadata.sha256 }; return { checksum: stored.checksum }; },
+    async verify(key, checksum) { assert.equal(key, stored.key); assert.equal(checksum, stored.checksum); return { body: stored.bytes, checksum }; },
+    async signedReadUrl(key) { assert.equal(key, stored.key); return 'https://signed.example.test/private-intel-image'; },
+  };
+  const service = createResearchService({ directory, sources: [imageSource], imageStorage: storage, now: () => Date.parse('2026-11-29T12:00:00Z'), fetchSource: async () => ({ body: imageFeed }), fetchImage: async url => ({ finalUrl: url, body: bytes, contentType: 'image/jpeg', width: 640, height: 360, bytes: bytes.length }) });
+  try {
+    await service.refresh({ force: true });
+    const article = (await service.list('image-account')).articles[0];
+    assert.equal(article.imageUrl, 'https://signed.example.test/private-intel-image');
+    assert.equal(article.imageOriginalUrl, 'https://news.example.test/story.jpg');
+    assert.equal(article.imageCacheStatus, 'stored');
+    assert.equal(article.imageCacheAllowed, true);
+    assert.equal(article.imageAttribution, 'Fixture Photographer');
+    assert.equal(article.imageValidationStatus, 'validated');
+    assert.equal(article.visualType, 'editorial-image');
+    const fallback = await service.detail('image-account', 'f'.repeat(64));
+    assert.equal(fallback, null);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('Intel API presents distinct rights-documented topic photography for articles without permitted publisher images', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ari-intel-licensed-'));
+  const feed = `<rss><channel>${[
+    ['Fiber expansion', 'Broadband fiber internet service'],
+    ['Wireless network update', 'Cellular 5G tower coverage'],
+    ['AI systems', 'Artificial intelligence automation'],
+  ].map(([title, description], i) => `<item><title>${title}</title><link>https://news.example.test/${i}</link><pubDate>Sun, 29 Nov 2026 10:0${i}:00 GMT</pubDate><description>${description}</description><category>business</category></item>`).join('')}</channel></rss>`;
+  const service = createResearchService({ directory, sources: [source], now: () => Date.parse('2026-11-29T12:00:00Z'), fetchSource: async () => ({ body: feed }) });
+  try {
+    await service.refresh({ force: true });
+    const articles = (await service.list('account-a')).articles;
+    assert.equal(articles.length, 3);
+    assert.equal(new Set(articles.map(article => article.imageCacheId)).size, 3);
+    for (const article of articles) {
+      assert.match(article.imageUrl, /^https:\/\/(thumb|upload)\.wikimedia\.org\//);
+      assert.equal(article.imageValidationStatus, 'validated');
+      assert.equal(article.imagePermissionStatus, 'verified');
+      assert.equal(article.imageCacheAllowed, true);
+      assert.ok(article.imageAttribution);
+      assert.ok(article.imageLicense);
+      assert.match(article.imageRightsUrl, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+      assert.equal(article.imageContext, 'illustrative-topic');
+      assert.equal(article.visualType, 'licensed-topic-photography');
+    }
+    assert.equal(resolveLicensedTopicImage({ title: 'Fiber broadband' }).imageCacheId, 'wikimedia-fiber-optical-cable-cc0-v1');
+    assert.equal(curatedLicensedImages().length, 5);
+    assert.ok(curatedLicensedImages().every(image => image.imageLicense && image.imageAttribution && image.imageCacheId));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

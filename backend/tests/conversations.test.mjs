@@ -32,6 +32,19 @@ test('private conversation is encrypted at rest, persistent, and account isolate
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
+test('empty composer records stay out of history and appear after the first meaningful turn', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ari-private-empty-'));
+  try {
+    const service = createConversationService({ directory, tokenSecret: secret, reasoningProvider: { async reply() { return { text: 'A useful answer.' }; } } });
+    const empty = await service.create('account-a');
+    assert.equal((await service.list('account-a')).length, 0);
+    const complete = await service.send('account-a', empty.id, 'Help me prepare for a pricing question.', 'request-empty-first');
+    assert.equal((await service.list('account-a')).length, 1);
+    const reopened = await service.get('account-a', complete.id);
+    assert.deepEqual(reopened.messages.map(message => message.role), ['user', 'assistant']);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
 test('provider failure is persisted without a fabricated response and retry preserves the user turn', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'ari-private-retry-'));
   let calls = 0;

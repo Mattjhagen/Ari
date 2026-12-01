@@ -1,8 +1,18 @@
-# Ari mobile release workflow
+# Ari release workflow — Android, iOS, Core and Web
 
 Current cloud-inference and cost-authorization requirements are in `AI-PROVIDER-STANDARD.md`. Record actual provider evidence and distinguish live requests from mocks; no live provider calls may incur unapproved costs. R510 local model experiments are not part of release acceptance. Use `BRAND-STANDARDS.md` when validating Ari Ai launcher identity.
 
-This policy applies to every Android APK and iOS application artifact, preview and stable. A development build is always a prerelease. Do not release an artifact whose source association or contents cannot be verified.
+This policy applies to every Ari Android, iOS, Core and Web release, preview and stable. A development build is always a prerelease. Do not release an artifact whose source association or contents cannot be verified.
+
+## Cross-product immutable identity
+
+Published tags, releases, assets, packages and deployed build identities are immutable. Never move an existing tag, replace an asset, or publish different bytes under an existing identity. If a build changes, create a new revision and unique filename/tag. Do not rebuild solely to publish source or documentation.
+
+- **Android/iOS:** preserve the binary identity requirements below, including native build number, signer identity, exact source commit, timestamp, size, SHA-256, tests and device acceptance.
+- **Core:** identify the service/API version, exact source commit, deployment/build timestamp, deployable artifact or image digest where applicable, configuration schema/migration, tests, health and rollback evidence. Never publish secrets or environment files.
+- **Web:** identify the app version, exact source commit, build/deployment identity and timestamp, artifact/deployment URL, integrity hash where available, tests and known limitations. Do not overwrite a published deployment identity; use a new immutable deployment/revision.
+
+Every release description must name its recommended downloadable/deployed build and the matching checksum or immutable deployment identity. Verify pushed commits and remote artifacts after publication. For downloadable files, retrieve the remote file and confirm byte size and SHA-256. Never claim dirty-worktree artifacts correspond exactly to a clean commit.
 
 ## Immutable artifact identity (Android and iOS)
 
