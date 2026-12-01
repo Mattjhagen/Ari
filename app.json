@@ -16,7 +16,18 @@
         "expo-audio",
         {
           "enableBackgroundRecording": true,
-          "microphonePermission": "Ari records only after you deliberately start a synthetic role-play session. Background recording stays visible in the ongoing notification."
+          "microphonePermission": "Ari records only after you deliberately start a consented field session or a synthetic role-play. Background recording stays visible in the ongoing notification."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Ari uses your location only during a consented field session to help notice when you leave a stop. Recording continues if you decline. Location is never used to start a new recording.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
         }
       ],
       [
@@ -63,8 +74,9 @@
     },
     "ios": {
       "bundleIdentifier": "com.mmg.field.dev",
+      "buildNumber": "2026120106",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Ari uses your location during an active field interaction to suggest boundaries and save an editable location on this device."
+        "NSLocationWhenInUseUsageDescription": "Ari uses your location only during a consented field session to help notice when you leave a stop. Recording continues if you decline. Location is never used to start a new recording."
       }
     },
     "extra": {

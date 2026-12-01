@@ -26,10 +26,24 @@ describe('Intel cached ranking and article validation', () => {
     expect(isValidIntelArticle(article())).toBe(true);
     expect(isValidIntelArticle(article({ canonicalUrl: 'javascript:alert(1)' }))).toBe(false);
     expect(isValidIntelArticle(article({ imageUrl: 'file:///tmp/private.png' }))).toBe(false);
-    const permittedImage = { imageUrl: 'https://cdn.example.com/story.jpg', imageRights: 'licensed' as const, imageProvenance: 'rss-media-thumbnail' as const, imageAttribution: 'Publisher A', imageRightsUrl: 'https://example.com/terms' };
+    const permittedImage = { imageUrl: 'https://cdn.example.com/story.jpg', imageRights: 'licensed' as const, imageProvenance: 'rss-media-thumbnail' as const, imageAttribution: 'Publisher A', imageRightsUrl: 'https://example.com/terms', visualType: 'editorial-image' as const, imageContext: 'publisher-editorial' as const };
     expect(isValidIntelArticle(article(permittedImage))).toBe(true);
     expect(isValidIntelArticle(article({ ...permittedImage, imageRightsUrl: 'http://example.com/terms' }))).toBe(false);
-    // Credit is optional metadata; never invent a credit when the publisher did not supply one.
     expect(isValidIntelArticle(article({ ...permittedImage, imageAttribution: '' }))).toBe(true);
+    const licensedTopic = {
+      imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/d/d5/Datacenter.jpg',
+      imageRights: 'public-domain' as const,
+      imageProvenance: 'licensed-library' as const,
+      imageAttribution: 'Wilweterings · public domain',
+      imageRightsUrl: 'https://commons.wikimedia.org/wiki/File:Datacenter.jpg',
+      imageLicense: 'Public domain',
+      imageContext: 'illustrative-topic' as const,
+      visualType: 'licensed-topic-photography' as const,
+    };
+    expect(isValidIntelArticle(article(licensedTopic))).toBe(true);
+    expect(isValidIntelArticle(article({ ...licensedTopic, visualType: 'editorial-image' }))).toBe(false);
+    expect(isValidIntelArticle(article({ ...licensedTopic, imageContext: 'publisher-editorial' }))).toBe(false);
+    expect(isValidIntelArticle(article({ ...permittedImage, visualType: 'licensed-topic-photography' }))).toBe(false);
+    expect(isValidIntelArticle({ ...article(permittedImage), imageProvenance: 'invented-stock' })).toBe(false);
   });
 });

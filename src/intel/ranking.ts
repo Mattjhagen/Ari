@@ -1,5 +1,26 @@
 import type { IntelArticle, IntelCategory, IntelPreferences } from '@/services/ariApi';
 
+const EDITORIAL_IMAGE_PROVENANCE = ['rss-media-thumbnail', 'rss-media-content', 'rss-image-enclosure', 'rss-embedded-image', 'open-graph', 'twitter-card', 'json-ld-article-image'] as const;
+
+function hasValidIntelImage(article: Partial<IntelArticle>) {
+  if (!article.imageUrl) return true;
+  if (!['publisher-permitted', 'public-domain', 'licensed'].includes(article.imageRights ?? '')) return false;
+  const provenance = article.imageProvenance ?? '';
+  const licensedLibrary = provenance === 'licensed-library';
+  const editorial = (EDITORIAL_IMAGE_PROVENANCE as readonly string[]).includes(provenance);
+  if (!licensedLibrary && !editorial) return false;
+  if (licensedLibrary && (article.visualType === 'editorial-image' || article.imageContext === 'publisher-editorial')) return false;
+  if (editorial && (article.visualType === 'licensed-topic-photography' || article.imageContext === 'illustrative-topic')) return false;
+  if (article.imageAttribution && !(typeof article.imageAttribution === 'string' && !!article.imageAttribution.trim() && article.imageAttribution.length <= 180)) return false;
+  try {
+    const image = new URL(article.imageUrl);
+    const rights = new URL(article.imageRightsUrl ?? '');
+    return image.protocol === 'https:' && !image.username && !image.password && rights.protocol === 'https:' && !rights.username && !rights.password;
+  } catch {
+    return false;
+  }
+}
+
 export function rankCachedIntel(articles: IntelArticle[], preferences: IntelPreferences, category: IntelCategory, savedIds: string[], feedback: Record<string, string>, now = Date.now()) {
   const saved = new Set(savedIds);
   return articles.filter(article => feedback[article.id] !== 'not-interested')
@@ -29,6 +50,6 @@ export function isValidIntelArticle(value: unknown): value is IntelArticle {
     && Array.isArray(article.topics) && article.topics.length <= 16 && article.topics.every(topic => typeof topic === 'string')
     && Array.isArray(article.categories) && article.categories.every(category => ['industry', 'technology', 'sales', 'local', 'business', 'personal'].includes(category))
     && typeof article.sourceId === 'string'
-    && (!article.imageUrl || (['publisher-permitted', 'public-domain', 'licensed'].includes(article.imageRights ?? '') && ['rss-media-thumbnail', 'rss-media-content', 'rss-image-enclosure', 'rss-embedded-image', 'open-graph', 'twitter-card', 'json-ld-article-image'].includes(article.imageProvenance ?? '') && (!article.imageAttribution || (typeof article.imageAttribution === 'string' && !!article.imageAttribution.trim() && article.imageAttribution.length <= 180)) && (() => { try { const image = new URL(article.imageUrl); const rights = new URL(article.imageRightsUrl ?? ''); return image.protocol === 'https:' && !image.username && !image.password && rights.protocol === 'https:' && !rights.username && !rights.password; } catch { return false; } })()))
+    && hasValidIntelImage(article)
     && (!article.imageAttribution || (typeof article.imageAttribution === 'string' && article.imageAttribution.length <= 180));
 }
