@@ -94,6 +94,21 @@ The current feed can rank cached articles deterministically. Conversation-derive
 - Backend is still the existing `ari-backend` tmux owner. Do not migrate to systemd or restart it without a quiet-window approval and active-job check. The route-code `/healthz` result differs from running server behavior until that deployment is coordinated.
 - No database schema migration is required for this contract doc or mocked acceptance test. Durable job format is JSON; usage reservations use the existing SQLite ledger foundation. Any move to multi-process or multi-host execution requires a reviewed persistence/locking migration.
 
+## Ari Connect (PTT)
+
+Authenticated routes under `/v1/connect/*`. Server memberships (`ARI_CONNECT_MEMBERSHIPS_JSON`) authorize destinations; the client cannot grant channel access. LiveKit credentials stay server-side. `ARI_LIVEKIT_ENABLED=true` plus URL/key/secret are required before `transport` reports `livekit`.
+
+| Method and path | Scope | Contract |
+| --- | --- | --- |
+| `GET /v1/connect/destinations` | `connect:read` | `{ destinations: [{ id, label, kind }], transport: "livekit" \| "unavailable" }` |
+| `POST /v1/connect/token` | `connect:read` | Body `{ destinationId, clientId }`. Returns `{ url, token, identity, expiresInSeconds }` — 15-minute receive-only room token, `canPublish: false`. |
+| `GET /v1/connect/floor/{destinationId}` | `connect:read` | `{ state: "available" \| "busy", retryAfterMs?, ownedByAccount? }` |
+| `POST /v1/connect/floor/{destinationId}/request` | `connect:transmit` | Body `{ clientId }`. `{ granted: true, state: "granted", leaseId, expiresAt, leaseMs }` or `{ granted: false, state: "busy", retryAfterMs }`. Grant elevates LiveKit microphone publish for that participant only. |
+| `POST /v1/connect/floor/{destinationId}/heartbeat` | `connect:transmit` | Body `{ clientId, leaseId }`. `{ renewed: true, expiresAt, leaseMs }` or `{ renewed: false, state: "not_owner" }`. |
+| `POST /v1/connect/floor/{destinationId}/release` | `connect:read` | Body `{ leaseId }`. Revokes microphone publish, then clears the lease. |
+
+Floor leases default to 10 seconds and are file-locked under the job directory. This is single-process development arbitration. Clients must mute locally on release, backgrounding, reconnect, and disconnect. Do not report transmitting until microphone publication is confirmed. Connect audio is never recorded, transcribed, or coached.
+
 ## Current cross-platform acceptance boundary
 
 This document defines the shared wire contract; it does not establish that both clients implement it. Android currently has the encrypted upload queue and client methods described above. The separate iOS branch was not inspected or modified in this R510 session. The Mac/iOS session must independently verify the exact route/schema compatibility and physical recording behavior against this contract. No iOS physical acceptance is claimed.

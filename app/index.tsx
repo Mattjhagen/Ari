@@ -86,6 +86,7 @@ export default function Home() {
   const [connectMediaReady, setConnectMediaReady] = useState(false);
   const [connectTransportAvailable, setConnectTransportAvailable] = useState(false);
   const [connectMediaState, setConnectMediaState] = useState<LiveKitSessionState>('disconnected');
+  const [connectAudioLevel, setConnectAudioLevel] = useState(0);
   const [connectAppActive, setConnectAppActive] = useState(AppState.currentState === 'active');
   const [connectError, setConnectError] = useState<string | null>(null);
   const [floorRequesting, setFloorRequesting] = useState(false);
@@ -189,19 +190,21 @@ export default function Home() {
   useEffect(() => {
     if (!connectMode || !accountId || !connectDestinationId || !connectTransportAvailable || recordingActive || !connectAppActive) {
       setConnectMediaReady(false);
+      setConnectAudioLevel(0);
       if (!connectMode || recordingActive) void voiceSession.disconnect();
       return;
     }
     let active = true;
     setConnectMediaReady(false);
     setConnectMediaState('connecting');
-    void getConnectRoomToken(accountId, connectDestinationId, connectClientId).then(result => voiceSession.connect(result.url, result.token, (state, speaker) => {
+    void getConnectRoomToken(accountId, connectDestinationId, connectClientId).then(result => voiceSession.connect(result.url, result.token, (state, speaker, level) => {
       if (!active) return;
       setConnectMediaState(state);
       setConnectMediaReady(state === 'ready' || state === 'receiving');
+      if (typeof level === 'number') setConnectAudioLevel(level);
       if (speaker) setFloorMessage(`Receiving from ${speaker}.`);
       if (state === 'reconnecting' || state === 'disconnected') void stopConnectFloor();
-    })).catch(error => { if (active) { setConnectMediaReady(false); setConnectMediaState('disconnected'); setConnectError(error instanceof Error ? error.message : 'LiveKit connection failed.'); } });
+    }, { accountId, clientId: connectClientId })).catch(error => { if (active) { setConnectMediaReady(false); setConnectMediaState('disconnected'); setConnectAudioLevel(0); setConnectError(error instanceof Error ? error.message : 'LiveKit connection failed.'); } });
     return () => { active = false; void stopConnectFloor(); void voiceSession.disconnect(); };
   }, [connectMode, accountId, connectDestinationId, connectTransportAvailable, recordingActive, connectAppActive]);
   useEffect(() => {
@@ -309,7 +312,7 @@ export default function Home() {
   const visibleSurface = getVisibleSurface(tab, historyOpen);
   const sessionState = preview ? 'listening' : 'idle';
   const orbSize = responsive.orbDiameter;
-  const connectState: ConnectState = connectPresentation({ connected: connectMediaReady, connecting: connectLoading || connectMediaState === 'connecting', receiving: connectMediaState === 'receiving', busy: floorBusy, floorGranted, transportAvailable: connectTransportAvailable, requesting: floorRequesting });
+  const connectState: ConnectState = connectPresentation({ connected: connectMediaReady, connecting: connectLoading || connectMediaState === 'connecting', reconnecting: connectMediaState === 'reconnecting', receiving: connectMediaState === 'receiving', busy: floorBusy, floorGranted, transportAvailable: connectTransportAvailable, requesting: floorRequesting, publishing: floorGranted });
   const connectStateLabel: Record<ConnectState, string> = { disconnected: 'Disconnected', connecting: 'Connecting', ready: 'Ready', requesting: 'Requesting speaking floor', transmitting: 'Transmitting', receiving: 'Receiving', busy: 'Channel busy', reconnecting: 'Reconnecting', muted: 'Muted', unavailable: 'Voice transport unavailable' };
   return <MotionProvider enabled={isToday && !historyOpen}><View style={styles.screen}>
     {isToday && !historyOpen && <GoldParticleBackground sessionState={sessionState} />}
@@ -325,7 +328,7 @@ export default function Home() {
         <View style={styles.orbStage}>
           <View {...orbPanResponder.panHandlers} accessible accessibilityLabel={connectMode ? 'Ari Connect orb. Swipe right to return to Ari Intelligence.' : 'Ari Intelligence orb. Swipe left to open Ari Connect.'}>
             {connectMode ? <Pressable accessibilityRole="button" accessibilityLabel="Hold to transmit on the selected Ari Connect channel. Release to stop." delayLongPress={350} onLongPress={() => void startConnectFloor()} onPressOut={() => void stopConnectFloor()}>
-              <ParticleOrb state={floorGranted ? 'speaking' : floorRequesting ? 'processing' : 'idle'} palette="connect" size={orbSize} audioLevel={0} />
+              <ParticleOrb state={floorGranted ? 'speaking' : connectMediaState === 'receiving' ? 'listening' : floorRequesting || connectMediaState === 'connecting' || connectMediaState === 'reconnecting' ? 'processing' : 'idle'} palette="connect" size={orbSize} audioLevel={connectAudioLevel} />
             </Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={preview ? 'End animation preview' : 'Tap the orb to start an animation preview'} onPress={() => setPreview(active => !active)}>
               <ParticleOrb state={sessionState} palette="intelligence" size={orbSize} audioLevel={audioLevel} />
             </Pressable>}

@@ -23,9 +23,9 @@ export function createLiveKitTransport(config, { roomServiceFactory = (url, key,
     issueRoomToken({ accountId, clientId, destination }) {
       requireEnabled();
       const participantIdentity = identity(accountId, clientId);
-      const token = new AccessToken(settings.apiKey, settings.apiSecret, { identity: participantIdentity, name: 'Ari representative', ttl: '2m' });
+      const token = new AccessToken(settings.apiKey, settings.apiSecret, { identity: participantIdentity, name: 'Ari representative', ttl: '15m' });
       token.addGrant({ roomJoin: true, room: destination.room, canPublish: false, canPublishSources: [], canSubscribe: true, canPublishData: false });
-      return token.toJwt().then(jwt => ({ url: settings.url, token: jwt, identity: participantIdentity, expiresInSeconds: 120 }));
+      return token.toJwt().then(jwt => ({ url: settings.url, token: jwt, identity: participantIdentity, expiresInSeconds: 900 }));
     },
     async setMicrophonePermission({ accountId, clientId, destination, enabled: publish }) {
       requireEnabled();

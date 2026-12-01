@@ -14,4 +14,11 @@ describe('Ari Connect orb interaction', () => {
     expect(connectPresentation({ connected: true, busy: true, floorGranted: false, transportAvailable: false, requesting: false })).toBe('busy');
     expect(connectPresentation({ connected: false, busy: false, floorGranted: false, transportAvailable: false, requesting: false })).toBe('disconnected');
   });
+
+  test('transmitting requires confirmed microphone publication', () => {
+    expect(connectPresentation({ connected: true, busy: false, floorGranted: true, transportAvailable: true, requesting: false, publishing: true })).toBe('transmitting');
+    expect(connectPresentation({ connected: true, busy: false, floorGranted: true, transportAvailable: true, requesting: false, publishing: false })).toBe('requesting');
+    expect(connectPresentation({ connected: true, busy: false, floorGranted: false, transportAvailable: true, requesting: false, receiving: true })).toBe('receiving');
+    expect(connectPresentation({ connected: true, connecting: false, reconnecting: true, busy: false, floorGranted: false, transportAvailable: true, requesting: false })).toBe('reconnecting');
+  });
 });

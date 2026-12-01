@@ -30,7 +30,7 @@ test('LiveKit receive token is room-scoped, short-lived and starts without publi
   assert.equal(payload.video.room, 'authorized-room');
   assert.equal(payload.video.canPublish, false);
   assert.equal(payload.video.canSubscribe, true);
-  assert.equal(result.expiresInSeconds, 120);
+  assert.equal(result.expiresInSeconds, 900);
   assert.match(result.identity, /^ari-[a-f0-9]{16}-[a-f0-9]{24}$/);
   assert.equal(JSON.stringify(result).includes('test-secret'), false);
 });
