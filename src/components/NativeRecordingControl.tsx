@@ -175,7 +175,7 @@ export const NativeRecordingControl = forwardRef<NativeRecordingControlHandle, {
       const pausedMs = totalPausedMs.current + (boundaryPaused.current ? Math.max(0, now - pauseStartedAt.current) : 0);
       const durationMs = Math.max(recorderState.durationMillis ?? 0, now - startedAt.current - pausedMs);
       await saveRecordingSession({
-        id, accountId, createdAt: existing?.createdAt ?? new Date(startedAt.current).toISOString(), endedAt: new Date(now).toISOString(),
+        id, accountId, fieldSessionId: existing?.fieldSessionId, createdAt: existing?.createdAt ?? new Date(startedAt.current).toISOString(), endedAt: new Date(now).toISOString(),
         durationMs, localUri: uri, uploadState: encryptionError ? 'encryption_error' : scope === 'field-consented' ? 'local_only' : 'pending',
         processingState: scope === 'field-consented' ? 'saved_local' : interrupted ? 'interrupted' : 'queued', attempts: 0,
         lastError: cleanupError ? 'Audio encryption failed and plaintext cleanup could not be confirmed. Keep the device private and contact support.' : encryptionError ?? (scope === 'field-consented' ? 'Field audio is encrypted on this device only. Cloud upload and AI processing are disabled.' : note ?? (interrupted ? 'Audio was interrupted by the system; the finalized recording is preserved.' : undefined)),

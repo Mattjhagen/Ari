@@ -16,7 +16,7 @@
         "expo-audio",
         {
           "enableBackgroundRecording": true,
-          "microphonePermission": "Ari records only after you deliberately start a synthetic role-play session. Background recording stays visible in the ongoing notification."
+          "microphonePermission": "Ari records only after you deliberately start a consented field session or a synthetic role-play. Background recording stays visible in the ongoing notification."
         }
       ],
       [
@@ -53,7 +53,7 @@
     ],
     "android": {
       "package": "com.mmg.field.dev",
-      "versionCode": 22,
+      "versionCode": 23,
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.POST_NOTIFICATIONS",
