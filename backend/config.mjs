@@ -94,6 +94,11 @@ export async function loadBackendConfig(path = ENV_PATH, runtimeEnv = process.en
   if (!isAbsolute(configuredJobDirectory)) throw new Error('ARI_JOB_DIRECTORY must be absolute.');
   const jobDirectory = resolve(configuredJobDirectory);
   const cloudProviderCallsEnabled = env.ARI_CLOUD_PROVIDER_CALLS_ENABLED === 'true';
+  const fieldCaptureEnabled = env.ARI_FIELD_CAPTURE_ENABLED === 'true';
+  const fieldUploadEnabled = env.ARI_FIELD_UPLOAD_ENABLED === 'true';
+  const fieldProcessingEnabled = env.ARI_FIELD_PROCESSING_ENABLED === 'true';
+  const fieldRetentionDays = Number(env.ARI_FIELD_RECORDING_RETENTION_DAYS ?? env.ARI_RECORDING_RETENTION_DAYS ?? 30);
+  if (!Number.isInteger(fieldRetentionDays) || fieldRetentionDays < 1 || fieldRetentionDays > 365) throw new Error('ARI_FIELD_RECORDING_RETENTION_DAYS must be between 1 and 365.');
   const usageNumbers = ['ARI_USAGE_MAX_USD_MICROS', 'ARI_USAGE_ACCOUNT_DAILY_USD_MICROS', 'ARI_USAGE_ACCOUNT_MONTHLY_USD_MICROS', 'ARI_USAGE_ORG_DAILY_USD_MICROS', 'ARI_USAGE_ORG_MONTHLY_USD_MICROS'];
   const parsedUsage = Object.fromEntries(usageNumbers.map(key => [key, Number(env[key] ?? 0)]));
   const usageLedgerReady = usageNumbers.every(key => Number.isSafeInteger(parsedUsage[key]) && parsedUsage[key] > 0);
@@ -139,6 +144,12 @@ export async function loadBackendConfig(path = ENV_PATH, runtimeEnv = process.en
     revokedTokenIds: new Set(idList(env, 'ARI_REVOKED_TOKEN_IDS')),
     syntheticProcessingEnabled: env.ARI_SYNTHETIC_PROCESSING_ENABLED === 'true',
     syntheticAccountIds: new Set(idList(env, 'ARI_SYNTHETIC_ACCOUNT_IDS')),
+    fieldCaptureEnabled,
+    fieldCaptureAccountIds: new Set(idList(env, 'ARI_FIELD_CAPTURE_ACCOUNT_IDS')),
+    fieldUploadEnabled,
+    fieldUploadAccountIds: new Set(idList(env, 'ARI_FIELD_UPLOAD_ACCOUNT_IDS')),
+    fieldProcessingEnabled,
+    fieldProcessingAccountIds: new Set(idList(env, 'ARI_FIELD_PROCESSING_ACCOUNT_IDS')),
     liveAccountIds: new Set(idList(env, 'ARI_LIVE_ACCOUNT_IDS')),
     apiPort,
     apiBindAddress,
@@ -153,6 +164,7 @@ export async function loadBackendConfig(path = ENV_PATH, runtimeEnv = process.en
     availableVoiceIds: (env.ARI_AVAILABLE_VOICE_IDS ?? 'SAz9YHcvj6GT2YYXdXww').split(',').map(value => value.trim()).filter(Boolean),
     developmentVoiceId: env.ARI_DEVELOPMENT_VOICE_ID ?? 'SAz9YHcvj6GT2YYXdXww',
     retentionDays: Number(env.ARI_RECORDING_RETENTION_DAYS ?? 30),
+    fieldRetentionDays,
     storageLimitBytes: Number(env.ARI_STORAGE_LIMIT_GB ?? 8) * 1024 ** 3,
     spokenDebriefEnabled: env.ARI_SPOKEN_DEBRIEF_ENABLED === 'true',
     liveProcessingEnabled: env.ARI_LIVE_PROCESSING_ENABLED === 'true',

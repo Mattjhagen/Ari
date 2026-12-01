@@ -16,7 +16,7 @@ import { TodayCards, todayCardLabels } from '@/components/TodayCards';
 import { AgentSetup } from '@/onboarding/AgentSetup';
 import { loadAgentName, saveAgentName } from '@/onboarding/agentProfile';
 import { NativeRecordingControl } from '@/components/NativeRecordingControl';
-import { listRecordingSessions, type RecordingSession } from '@/persistence/database';
+import { listRecordingSessions, updateRecordingSession, type RecordingSession } from '@/persistence/database';
 import { VoicePreferencesPanel } from '@/components/VoicePreferencesPanel';
 import { BackendConnectionPanel } from '@/components/BackendConnectionPanel';
 import { drainRecordingQueue, recoverInterruptedRecordings, refreshRecordingStatuses, removeRecording, retryProcessing, retryUpload } from '@/services/uploadQueue';
@@ -484,9 +484,22 @@ function RecordingReview({ session, onChange, historyMode = false }: { session: 
       { text: 'Delete', style: 'destructive', onPress: () => { void removeRecording(session).then(onChange).catch(cause => setMessage(cause instanceof Error ? cause.message : 'Deletion failed.')); } },
     ]);
   }
+  function requestPrivateUpload() {
+    Alert.alert('Upload this field recording?', 'This separately authorizes upload to Ari’s private storage for the server retention period. It does not authorize transcription, AI analysis, or coaching. Your encrypted local original remains available until you delete it.', [
+      { text: 'Keep on this device', style: 'cancel' },
+      { text: 'Authorize private upload', onPress: () => { void (async () => {
+        try {
+          await updateRecordingSession(session.id, session.accountId, { fieldUploadConsentAt: new Date().toISOString(), uploadState: 'pending', processingState: 'upload_pending', lastError: undefined });
+          await drainRecordingQueue(session.accountId, onChange);
+          setMessage('Private upload requested. AI processing remains unauthorized.'); onChange();
+        } catch (cause) { setMessage(cause instanceof Error ? cause.message : 'Private upload could not be authorized.'); }
+      })(); } },
+    ]);
+  }
   function showMore() {
     const actions = [
       { text: 'Cancel', style: 'cancel' as const },
+      ...(session.audioScope === 'field-consented' && session.uploadState === 'local_only' && session.consentAcknowledgedAt && session.localUri ? [{ text: 'Upload to private storage', onPress: requestPrivateUpload }] : []),
       ...((['pending', 'upload_retryable', 'authentication_required', 'authorization_blocked'].includes(session.uploadState) || ['retryable_error', 'authorization_blocked', 'speech_retryable'].includes(session.processingState)) ? [{ text: 'Retry upload or processing', onPress: () => { void retry(); } }] : []),
       { text: 'Delete recording', style: 'destructive' as const, onPress: confirmDelete },
     ];

@@ -14,6 +14,7 @@ import { createConversationService } from './conversations/service.mjs';
 import { providerCapabilityReport } from './intelligence/capabilities.mjs';
 import { createFloorControl } from './connect/floor-control.mjs';
 import { createLiveKitTransport } from './connect/livekit-transport.mjs';
+import { FIELD_RECORDING_CONSENT_VERSION, FIELD_UPLOAD_CONSENT_VERSION, issueFieldUploadGrant, verifyFieldUploadGrant } from './field-upload-grants.mjs';
 
 const DEFAULT_MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const idSafe = value => /^[A-Za-z0-9_-]{1,128}$/.test(value ?? '');
@@ -50,7 +51,10 @@ async function readJson(request, maxBytes = 32 * 1024) {
 
 function publicJob(job, debriefUrl) {
   return {
-    id: job.id, state: job.state, createdAt: job.createdAt, updatedAt: job.updatedAt,
+    id: job.id, fieldSessionId: job.fieldSessionId, state: job.state, createdAt: job.createdAt, updatedAt: job.updatedAt,
+    audioScope: job.audioScope ?? (job.synthetic ? 'synthetic' : 'unverified'),
+    retentionDays: job.retentionDays,
+    processingAuthorization: job.audioScope === 'field-consented' ? (job.fieldProcessingAuthorization?.grantedAt ? 'granted' : 'not-authorized') : undefined,
     durationMs: job.durationMs, upload: job.audio ? { state: 'verified', checksum: job.audio.checksum, bytes: job.audio.bytes } : { state: job.state === 'uploading' ? 'uploading' : 'pending' },
     attempts: job.attempts, transcript: job.transcript?.text, transcriptSegments: job.transcript?.segments, coaching: job.coaching,
     title: job.title, outcome: job.outcome, trainingRelevance: job.trainingRelevance, categories: job.categories, language: job.transcript?.language,
@@ -136,7 +140,9 @@ export function createAriApi({ config, providers, schedule, research, conversati
       const isConversationRoute = url.pathname === '/v1/conversations' || url.pathname.startsWith('/v1/conversations/');
       const isCapabilityRoute = url.pathname === '/v1/intelligence/capabilities';
       const isConnectRoute = url.pathname === '/v1/connect/destinations' || url.pathname === '/v1/connect/token' || url.pathname.startsWith('/v1/connect/floor/');
-      const needs = isConnectRoute ? request.method === 'POST' && (url.pathname.endsWith('/request') || url.pathname.endsWith('/heartbeat')) ? 'connect:transmit' : 'connect:read' : isCapabilityRoute ? 'intelligence:read' : isConversationRoute ? request.method === 'GET' ? 'private:read' : 'private:write' : isIntelRoute ? request.method === 'GET' ? 'intel:read' : 'intel:write' : url.pathname.includes('/voices') ? 'voices:read' : request.method === 'GET' ? 'recordings:read' : 'recordings:write';
+      const isFieldGrantRoute = request.method === 'POST' && url.pathname === '/v1/recordings/upload-grants';
+      const fieldProcessMatch = url.pathname.match(/^\/v1\/recordings\/([A-Za-z0-9_-]+)\/process$/);
+      const needs = isFieldGrantRoute ? 'recordings:field-upload' : fieldProcessMatch ? 'recordings:field-process' : isConnectRoute ? request.method === 'POST' && (url.pathname.endsWith('/request') || url.pathname.endsWith('/heartbeat')) ? 'connect:transmit' : 'connect:read' : isCapabilityRoute ? 'intelligence:read' : isConversationRoute ? request.method === 'GET' ? 'private:read' : 'private:write' : isIntelRoute ? request.method === 'GET' ? 'intel:read' : 'intel:write' : url.pathname.includes('/voices') ? 'voices:read' : request.method === 'GET' ? 'recordings:read' : 'recordings:write';
       if (!identity.scope.includes(needs)) return send(response, 403, { error: 'The session lacks permission for this operation.' });
 
       if (isConnectRoute) {
@@ -171,7 +177,15 @@ export function createAriApi({ config, providers, schedule, research, conversati
         return send(response, 404, { error: 'Ari Connect route not found.' });
       }
 
-      if (request.method === 'GET' && url.pathname === '/v1/session') return send(response, 200, { accountId: identity.accountId });
+      if (request.method === 'GET' && url.pathname === '/v1/session') {
+        const capture = config.fieldCaptureEnabled === true && listHas(config.fieldCaptureAccountIds, identity.accountId) && identity.scope.includes('recordings:field-capture');
+        const upload = capture && config.fieldUploadEnabled === true && listHas(config.fieldUploadAccountIds, identity.accountId) && identity.scope.includes('recordings:field-upload');
+        const processing = upload && config.fieldProcessingEnabled === true && config.liveProcessingEnabled === true
+          && listHas(config.fieldProcessingAccountIds, identity.accountId) && listHas(config.liveAccountIds, identity.accountId)
+          && identity.scope.includes('recordings:field-process') && config.cloudProviderCallsEnabled === true && Boolean(config.usageLedger)
+          && listHas(config.authorizedCloudProviders, config.transcriptionProvider) && listHas(config.authorizedCloudProviders, config.analysisProvider);
+        return send(response, 200, { accountId: identity.accountId, recordingAuthorization: { fieldCapture: capture, fieldUpload: upload, fieldProcessing: processing, retentionDays: config.fieldRetentionDays ?? config.retentionDays } });
+      }
       if (request.method === 'GET' && isCapabilityRoute) return send(response, 200, providerCapabilityReport(config));
 
       if (isConversationRoute) {
@@ -261,27 +275,58 @@ export function createAriApi({ config, providers, schedule, research, conversati
         return send(response, 200, { recordings: results });
       }
 
+      if (isFieldGrantRoute) {
+        const body = await readJson(request, 4096);
+        const allowedKeys = ['recordingId', 'fieldSessionId', 'checksum', 'bytes', 'mimeType', 'durationMs', 'createdAt', 'consentVersion', 'consentAcknowledgedAt', 'uploadConsentVersion', 'uploadConsentAcknowledgedAt'];
+        if (Object.keys(body).some(key => !allowedKeys.includes(key)) || body.consentVersion !== FIELD_RECORDING_CONSENT_VERSION || body.uploadConsentVersion !== FIELD_UPLOAD_CONSENT_VERSION) return send(response, 400, { error: 'Field upload consent metadata is invalid.' });
+        const authorized = config.fieldCaptureEnabled === true && config.fieldUploadEnabled === true
+          && listHas(config.fieldCaptureAccountIds, identity.accountId) && listHas(config.fieldUploadAccountIds, identity.accountId)
+          && identity.scope.includes('recordings:field-capture');
+        if (!authorized) return send(response, 403, { code: 'field_upload_not_authorized', error: 'Private field upload is not enabled for this account.' });
+        const createdAt = Date.parse(body.createdAt); const consentAt = Date.parse(body.consentAcknowledgedAt); const uploadConsentAt = Date.parse(body.uploadConsentAcknowledgedAt);
+        const durationMs = Number(body.durationMs); const bytes = Number(body.bytes);
+        if (!idSafe(body.recordingId) || !idSafe(body.fieldSessionId) || !/^[a-f0-9]{64}$/.test(body.checksum ?? '') || !Number.isSafeInteger(bytes) || bytes < 1 || bytes > (config.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES)
+          || !['audio/mp4', 'audio/m4a', 'audio/aac', 'audio/wav'].includes(body.mimeType)
+          || !Number.isSafeInteger(durationMs) || durationMs < 1 || durationMs > (config.maxRecordingDurationMs ?? 10 * 60_000)
+          || !Number.isFinite(createdAt) || createdAt > Date.now() + 5 * 60_000 || createdAt < Date.now() - 24 * 60 * 60_000
+          || !Number.isFinite(consentAt) || consentAt > Date.now() + 30_000 || consentAt < createdAt - 60_000
+          || !Number.isFinite(uploadConsentAt) || uploadConsentAt > Date.now() + 30_000) return send(response, 400, { error: 'Field upload metadata is outside the allowed bounds.' });
+        const grant = issueFieldUploadGrant({ ...body, accountId: identity.accountId, bytes, durationMs, createdAt: new Date(createdAt).toISOString(), consentAcknowledgedAt: new Date(consentAt).toISOString(), uploadConsentAcknowledgedAt: new Date(uploadConsentAt).toISOString() }, { secret: config.apiTokenSecret, retentionDays: config.fieldRetentionDays ?? config.retentionDays ?? 30 });
+        return send(response, 201, grant, { 'cache-control': 'no-store' });
+      }
+
       if (request.method === 'POST' && url.pathname === '/v1/recordings') {
         const id = String(request.headers['x-recording-id'] ?? '');
         const expectedChecksum = String(request.headers['x-content-sha256'] ?? '').toLowerCase();
         const mimeType = String(request.headers['content-type'] ?? '').split(';')[0];
+        const audioScope = request.headers['x-ari-audio-scope'];
         const approvedSynthetic = identity.scope.includes('recordings:synthetic')
           && listHas(config.syntheticAccountIds, identity.accountId)
           && config.syntheticProcessingEnabled === true;
-        if (!approvedSynthetic || request.headers['x-ari-audio-scope'] !== 'synthetic') return send(response, 403, { error: 'Synthetic processing is disabled or this account is not approved for development testing.' });
+        const fieldUpload = audioScope === 'field-consented';
+        if (audioScope === 'synthetic' && !approvedSynthetic) return send(response, 403, { error: 'Synthetic processing is disabled or this account is not approved for development testing.' });
+        if (!['synthetic', 'field-consented'].includes(audioScope) || (fieldUpload && (!config.fieldUploadEnabled || !listHas(config.fieldUploadAccountIds, identity.accountId) || !identity.scope.includes('recordings:field-capture') || !identity.scope.includes('recordings:field-upload')))) return send(response, 403, { error: 'Recording upload is not authorized for this account.' });
         if (!idSafe(id) || !/^[a-f0-9]{64}$/.test(expectedChecksum) || !['audio/mp4', 'audio/m4a', 'audio/aac', 'audio/wav'].includes(mimeType)) return send(response, 400, { error: 'Recording metadata is invalid.' });
         let metadata;
         try { metadata = JSON.parse(decodeURIComponent(String(request.headers['x-recording-metadata'] ?? '%7B%7D'))); }
         catch { return send(response, 400, { error: 'Recording metadata is invalid.' }); }
-        if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata) || Object.keys(metadata).some(key => !['durationMs', 'createdAt'].includes(key))) return send(response, 400, { error: 'Recording metadata is invalid.' });
+        const metadataKeys = fieldUpload ? ['durationMs', 'createdAt', 'fieldSessionId', 'consentVersion', 'consentAcknowledgedAt', 'uploadConsentVersion', 'uploadConsentAcknowledgedAt'] : ['durationMs', 'createdAt'];
+        if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata) || Object.keys(metadata).some(key => !metadataKeys.includes(key)) || (fieldUpload && (metadata.consentVersion !== FIELD_RECORDING_CONSENT_VERSION || metadata.uploadConsentVersion !== FIELD_UPLOAD_CONSENT_VERSION))) return send(response, 400, { error: 'Recording metadata is invalid.' });
         const durationMs = Number(metadata.durationMs);
         const createdAtMs = Date.parse(metadata.createdAt);
         const maxDurationMs = config.maxRecordingDurationMs ?? 10 * 60_000;
         if (!Number.isSafeInteger(durationMs) || durationMs < 1 || durationMs > maxDurationMs || !Number.isFinite(createdAtMs) || createdAtMs > Date.now() + 5 * 60_000 || createdAtMs < Date.now() - 24 * 60 * 60_000) return send(response, 400, { error: 'Recording duration or timestamp is outside the allowed range.' });
         const bytes = await readAudio(request, config.maxUploadBytes ?? DEFAULT_MAX_UPLOAD_BYTES);
         if (bytes.length === 0 || createHash('sha256').update(bytes).digest('hex') !== expectedChecksum) return send(response, 422, { error: 'Recording checksum did not match.' });
+        if (fieldUpload) {
+          const consentAt = Date.parse(metadata.consentAcknowledgedAt); const uploadConsentAt = Date.parse(metadata.uploadConsentAcknowledgedAt);
+          if (!Number.isFinite(consentAt) || consentAt > Date.now() + 30_000 || consentAt < createdAtMs - 60_000 || !Number.isFinite(uploadConsentAt) || uploadConsentAt > Date.now() + 30_000) return send(response, 400, { error: 'Field recording consent timestamp is invalid.' });
+          if (!idSafe(metadata.fieldSessionId)) return send(response, 400, { error: 'Field session identifier is invalid.' });
+          const grant = verifyFieldUploadGrant(request.headers['x-ari-upload-grant'], { accountId: identity.accountId, recordingId: id, fieldSessionId: metadata.fieldSessionId, checksum: expectedChecksum, bytes: bytes.length, mimeType, durationMs, createdAt: new Date(createdAtMs).toISOString(), consentAcknowledgedAt: new Date(consentAt).toISOString(), uploadConsentAcknowledgedAt: new Date(uploadConsentAt).toISOString() }, config.apiTokenSecret);
+          if (!grant) return send(response, 403, { code: 'field_upload_grant_invalid', error: 'A valid scoped field upload grant is required.' });
+        }
         let created;
-        try { created = await createUploadJob({ id, accountId: identity.accountId, checksum: expectedChecksum, bytes: bytes.length, mimeType, durationMs, createdAt: new Date(createdAtMs).toISOString() }); }
+        try { created = await createUploadJob({ id, accountId: identity.accountId, checksum: expectedChecksum, bytes: bytes.length, mimeType, durationMs, createdAt: new Date(createdAtMs).toISOString(), fieldSessionId: fieldUpload ? metadata.fieldSessionId : undefined, audioScope: fieldUpload ? 'field-consented' : 'synthetic', consentAcknowledgedAt: fieldUpload ? metadata.consentAcknowledgedAt : undefined, uploadConsentAcknowledgedAt: fieldUpload ? metadata.uploadConsentAcknowledgedAt : undefined, retentionDays: fieldUpload ? config.fieldRetentionDays ?? config.retentionDays : undefined }); }
         catch { return send(response, 409, { error: 'Recording identifier conflicts with existing content.' }); }
         const job = created.job;
         if (job.audio?.checksum === expectedChecksum && job.state !== 'uploading' && job.state !== 'upload_retryable') {
@@ -297,13 +342,31 @@ export function createAriApi({ config, providers, schedule, research, conversati
           job.audio = { key, checksum: expectedChecksum, bytes: stored.bytes, verifiedAt: new Date().toISOString() };
           job.voiceId = config.availableVoiceIds.includes(String(request.headers['x-voice-id'])) ? String(request.headers['x-voice-id']) : config.developmentVoiceId;
           job.voiceSpeed = Math.max(0.7, Math.min(1.2, Number(request.headers['x-voice-speed']) || 1));
-          job.state = 'queued'; job.lastError = undefined; await saveJob(job);
+          job.state = fieldUpload ? 'stored_unprocessed' : 'queued'; job.lastError = undefined; await saveJob(job);
+          if (fieldUpload) return send(response, created.duplicate ? 200 : 202, publicJob(job), created.duplicate ? { 'idempotency-replayed': 'true' } : {});
           if (!await scheduleAuthorized(id)) return send(response, 403, { id, state: job.state, error: 'Processing authorization changed before scheduling.' });
           return send(response, created.duplicate ? 200 : 202, publicJob(job), created.duplicate ? { 'idempotency-replayed': 'true' } : {});
         } catch (error) {
           job.state = 'upload_retryable'; job.lastError = 'Cloud storage upload failed; retry is available.'; await saveJob(job);
           return send(response, Number.isInteger(error.status) ? error.status : 503, { id, state: job.state, error: job.lastError });
         }
+      }
+
+      if (request.method === 'POST' && fieldProcessMatch) {
+        const job = await readJob(fieldProcessMatch[1]);
+        if (!job || job.accountId !== identity.accountId || job.audioScope !== 'field-consented') return send(response, 404, { error: 'Field recording was not found.' });
+        const body = await readJson(request, 1024);
+        const processingConsentAt = Date.parse(body.consentAcknowledgedAt ?? '');
+        if (Object.keys(body).some(key => !['consentVersion', 'consentAcknowledgedAt'].includes(key)) || body.consentVersion !== 'field-ai-processing-consent-v1' || !Number.isFinite(processingConsentAt) || processingConsentAt > Date.now() + 30_000) return send(response, 400, { error: 'Separate AI-processing consent is required.' });
+        const authorized = config.fieldProcessingEnabled === true && config.liveProcessingEnabled === true
+          && listHas(config.fieldProcessingAccountIds, identity.accountId) && listHas(config.liveAccountIds, identity.accountId)
+          && identity.scope.includes('recordings:field-process') && config.cloudProviderCallsEnabled === true && Boolean(config.usageLedger)
+          && listHas(config.authorizedCloudProviders, config.transcriptionProvider) && listHas(config.authorizedCloudProviders, config.analysisProvider);
+        if (!authorized) return send(response, 403, { code: 'field_processing_not_authorized', error: 'Field AI processing is disabled or not provisioned for this account.' });
+        job.fieldProcessingAuthorization = { grantedAt: new Date().toISOString(), consentVersion: body.consentVersion, consentAcknowledgedAt: new Date(processingConsentAt).toISOString() };
+        job.state = 'queued'; job.lastError = undefined; await saveJob(job);
+        if (!await scheduleAuthorized(job.id)) return send(response, 403, { id: job.id, state: job.state, error: 'Field processing authorization changed before scheduling.' });
+        return send(response, 202, publicJob(job));
       }
 
       const retryMatch = url.pathname.match(/^\/v1\/recordings\/([A-Za-z0-9_-]+)\/retry$/);

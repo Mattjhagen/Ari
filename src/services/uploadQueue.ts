@@ -19,7 +19,7 @@ export async function recoverInterruptedRecordings(accountId: string) {
     if (audioSessionController.isActiveSession(session.id)) continue;
     try {
       const completedCiphertext = await encryptedRecordingUri(session.id);
-      const localOnly = session.audioScope === 'field-consented';
+      const localOnly = session.audioScope === 'field-consented' && !session.fieldUploadConsentAt;
       if (completedCiphertext) {
         await updateRecordingSession(session.id, accountId, { localUri: completedCiphertext, uploadState: localOnly ? 'local_only' : 'pending', processingState: localOnly ? 'saved_local' : 'interrupted', lastError: localOnly ? 'Ari recovered the encrypted field recording. It remains on this device and is not uploaded or analyzed.' : 'Ari recovered the encrypted recording after an interruption.' });
         continue;
@@ -69,7 +69,8 @@ export async function drainRecordingQueue(accountId: string, onChange?: () => vo
           await updateRecordingSession(session.id, accountId, { uploadState: 'uploading', attempts, uploadChecksum: checksum, nextRetryAt: undefined, lastError: undefined });
           const receipt = await uploadRecording({ ...session, localUri: decrypted.uri }, checksum);
           if (receipt.checksum !== checksum) throw new Error('The backend receipt checksum did not match the local recording.');
-          await updateRecordingSession(session.id, accountId, { uploadState: 'acknowledged', processingState: receipt.state, jobId: receipt.id, uploadChecksum: checksum, lastError: undefined });
+          const fieldStored = session.audioScope === 'field-consented';
+          await updateRecordingSession(session.id, accountId, { uploadState: 'acknowledged', processingState: fieldStored ? 'stored_unprocessed' : receipt.state, jobId: receipt.id, uploadChecksum: checksum, lastError: undefined });
           // Keep the encrypted local original until a later status refresh confirms
           // completion and the same uploaded checksum.
         } catch (cause) {

@@ -6,6 +6,7 @@ import { getOrCreateFieldSession, listRecordingSessions, saveRecordingSession, u
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Crypto from 'expo-crypto';
 import { loadVoicePreference } from '@/onboarding/voicePreferences';
+import { getRecordingAuthorization } from '@/services/ariApi';
 import { assertLocalQueueCapacity, deleteQueuedAudio, storeEncryptedRecording } from '@/services/secureAudioQueue';
 import { audioSessionController } from '@/audio/sessionController';
 import { RecordingStateGate, type RecordingStopOrigin } from '@/audio/recordingState';
@@ -208,6 +209,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
     setError(null);
     let acquiredId: string | undefined;
     try {
+      if (scope === 'field-consented' && !(await getRecordingAuthorization(accountId)).fieldCapture) throw new Error('Field capture is not provisioned for this account. The backend owner must grant the field-capture scope; no audio was recorded.');
       const queuedSessions = await listRecordingSessions(accountId);
       await assertLocalQueueCapacity(queuedSessions.map(session => session.localUri));
       const permission = await requestRecordingPermissionsAsync();

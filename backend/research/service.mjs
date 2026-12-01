@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { parseArticlePageImage, parseSyndicationFeed, scoreArticles, validateResearchSources } from './feed-parser.mjs';
 import { fetchAuthorizedArticleImage, fetchPublicArticlePage, fetchPublicFeed } from './safe-fetch.mjs';
 import { createResearchScheduler } from './scheduler.mjs';
+import { resolveLicensedTopicImage } from './licensed-imagery.mjs';
 
 const registryPath = fileURLToPath(new URL('./sources.json', import.meta.url));
 const safeAccount = id => typeof id === 'string' && /^[A-Za-z0-9._:@-]{1,128}$/.test(id);
@@ -115,21 +116,14 @@ export function createResearchService({ directory, sources, fetchSource = fetchP
       try { result.imageUrl = await imageStorage.signedReadUrl(result.imageCacheKey, 3600); }
       catch { result.imageUrl = undefined; }
     }
-    if (result.imageValidationStatus !== 'validated' || !['publisher-permitted', 'public-domain', 'licensed'].includes(result.imageRights) || result.imagePermissionStatus !== 'verified') {
-      for (const key of ['imageUrl','imageCacheKey','imageOriginalUrl','imageAttribution','imageProvenance','imageSourceType','imagePublisher','imageWidth','imageHeight','imageContentType','imageBytes','imageChecksum']) delete result[key];
-      result.visualType = 'category-artwork';
+    if (result.imageValidationStatus !== 'validated' || !['publisher-permitted', 'public-domain', 'licensed'].includes(result.imageRights) || result.imagePermissionStatus !== 'verified' || !result.imageUrl) {
+      for (const key of ['imageUrl','imageCacheKey','imageOriginalUrl','imageAttribution','imageProvenance','imageSourceType','imagePublisher','imageWidth','imageHeight','imageContentType','imageBytes','imageChecksum','imageLicense','imageCacheId','imageContext']) delete result[key];
+      Object.assign(result, resolveLicensedTopicImage(result));
       result.visualFallbackCategory = result.categories?.[0] ?? 'industry';
-      result.visualFallbackId = `${result.visualFallbackCategory}-${createHash('sha256').update(result.id).digest('hex').slice(0, 2)}`;
-      result.visualFallbackLabel = 'Illustrative category artwork · not article photography';
-      result.imageCacheAllowed = false;
     } else {
       result.visualType = 'editorial-image';
       result.visualFallbackCategory = result.categories?.[0] ?? 'industry';
-      if (!result.imageUrl) {
-        result.visualType = 'category-artwork';
-        result.visualFallbackId = `${result.visualFallbackCategory}-${createHash('sha256').update(result.id).digest('hex').slice(0, 2)}`;
-        result.visualFallbackLabel = 'Illustrative category artwork · image unavailable';
-      }
+      result.imageContext = 'publisher-editorial';
     }
     return result;
   }

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { parseArticlePageImage, parseSyndicationFeed, scoreArticles, validateResearchSources } from '../research/feed-parser.mjs';
 import { fetchAuthorizedArticleImage, fetchPublicArticlePage, fetchPublicFeed, isPublicAddress } from '../research/safe-fetch.mjs';
 import { createResearchService } from '../research/service.mjs';
+import { curatedLicensedImages, resolveLicensedTopicImage } from '../research/licensed-imagery.mjs';
 import { createResearchScheduler } from '../research/scheduler.mjs';
 import { createAriApi } from '../server.mjs';
 import { issueMobileToken } from '../auth.mjs';
@@ -143,6 +144,36 @@ test('authorized validated article imagery is cached in private storage, attribu
     assert.equal(article.visualType, 'editorial-image');
     const fallback = await service.detail('image-account', 'f'.repeat(64));
     assert.equal(fallback, null);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('Intel API presents distinct rights-documented topic photography for articles without permitted publisher images', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'ari-intel-licensed-'));
+  const feed = `<rss><channel>${[
+    ['Fiber expansion', 'Broadband fiber internet service'],
+    ['Wireless network update', 'Cellular 5G tower coverage'],
+    ['AI systems', 'Artificial intelligence automation'],
+  ].map(([title, description], i) => `<item><title>${title}</title><link>https://news.example.test/${i}</link><pubDate>Sun, 29 Nov 2026 10:0${i}:00 GMT</pubDate><description>${description}</description><category>business</category></item>`).join('')}</channel></rss>`;
+  const service = createResearchService({ directory, sources: [source], now: () => Date.parse('2026-11-29T12:00:00Z'), fetchSource: async () => ({ body: feed }) });
+  try {
+    await service.refresh({ force: true });
+    const articles = (await service.list('account-a')).articles;
+    assert.equal(articles.length, 3);
+    assert.equal(new Set(articles.map(article => article.imageCacheId)).size, 3);
+    for (const article of articles) {
+      assert.match(article.imageUrl, /^https:\/\/(thumb|upload)\.wikimedia\.org\//);
+      assert.equal(article.imageValidationStatus, 'validated');
+      assert.equal(article.imagePermissionStatus, 'verified');
+      assert.equal(article.imageCacheAllowed, true);
+      assert.ok(article.imageAttribution);
+      assert.ok(article.imageLicense);
+      assert.match(article.imageRightsUrl, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+      assert.equal(article.imageContext, 'illustrative-topic');
+      assert.equal(article.visualType, 'licensed-topic-photography');
+    }
+    assert.equal(resolveLicensedTopicImage({ title: 'Fiber broadband' }).imageCacheId, 'wikimedia-fiber-optical-cable-cc0-v1');
+    assert.equal(curatedLicensedImages().length, 5);
+    assert.ok(curatedLicensedImages().every(image => image.imageLicense && image.imageAttribution && image.imageCacheId));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

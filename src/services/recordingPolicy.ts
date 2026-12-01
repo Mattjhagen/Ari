@@ -1,8 +1,8 @@
 import type { RecordingSession } from '@/persistence/database';
 
 /** The development backend currently accepts synthetic test audio only. */
-export function isUploadEligible(scope: RecordingSession['audioScope']) {
-  return scope === 'synthetic';
+export function isUploadEligible(scope: RecordingSession['audioScope'], fieldUploadConsentAt?: string) {
+  return scope === 'synthetic' || (scope === 'field-consented' && Boolean(fieldUploadConsentAt && Number.isFinite(Date.parse(fieldUploadConsentAt))));
 }
 
 /** Never discard the on-device original before verified processing completes. */
