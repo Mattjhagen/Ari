@@ -62,7 +62,10 @@
       "softwareKeyboardLayoutMode": "pan"
     },
     "ios": {
-      "bundleIdentifier": "com.mmg.field.dev"
+      "bundleIdentifier": "com.mmg.field.dev",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Ari uses your location during an active field interaction to suggest boundaries and save an editable location on this device."
+      }
     },
     "extra": {
       "environment": "development",

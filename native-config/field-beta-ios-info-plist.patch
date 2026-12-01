@@ -3,6 +3,8 @@
 @@ -36 +36 @@
 -	<string>1</string>
 +	<string>$(CURRENT_PROJECT_VERSION)</string>
-@@ -53 +53 @@
+@@ -53 +53,3 @@
 -	<string>Ari records only after you deliberately start a synthetic role-play session. Background recording stays visible in the ongoing notification.</string>
 +	<string>Ari uses the microphone for synthetic role-play recordings you start. Recording can continue when you lock your iPhone or switch apps.</string>
++	<key>NSLocationWhenInUseUsageDescription</key>
++	<string>Ari uses your location during an active field interaction to suggest boundaries and save an editable location on this device.</string>

@@ -1,4 +1,5 @@
-import { observeInteractionBoundary, type InteractionBoundary } from '@/audio/interactionBoundary';
+import * as Location from 'expo-location';
+import { observeInteractionBoundary, observeLocationBoundary, type InteractionBoundary, type LocationBoundary } from '@/audio/interactionBoundary';
 import { getRecordingAuthorization } from '@/services/ariApi';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -50,6 +51,8 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   const fieldCapture = useRef(false);
   const boundary = useRef<InteractionBoundary | undefined>(undefined);
   const [suggestEnd, setSuggestEnd] = useState(false);
+  const [locationAllowed, setLocationAllowed] = useState(false);
+  const [movedAndDwelled, setMovedAndDwelled] = useState(false);
   const recordingId = useRef<string | null>(null);
   const recordingRef = useRef(false);
   const observedRecording = useRef(false);
@@ -77,6 +80,33 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
     boundary.current = sample.boundary;
     setSuggestEnd(sample.suggestEnd);
   }, [paused, recording, recorderState.metering, recorderState.durationMillis]);
+
+  useEffect(() => {
+    if (!recording || !locationAllowed) return;
+    let active = true;
+    let watcher: Location.LocationSubscription | undefined;
+    let locationBoundary: LocationBoundary | undefined;
+    let stored = false;
+    const appSubscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') {
+        locationBoundary = locationBoundary && { anchor: locationBoundary.anchor };
+        setMovedAndDwelled(false);
+      }
+    });
+    void Location.watchPositionAsync({ accuracy: Location.Accuracy.High, distanceInterval: 0 }, ({ coords, timestamp }) => {
+      const id = recordingId.current;
+      if (!active || !id || !recordingRef.current || AppState.currentState !== 'active') return;
+      const sample = observeLocationBoundary(locationBoundary, { latitude: coords.latitude, longitude: coords.longitude, accuracy: coords.accuracy, timestamp });
+      locationBoundary = sample.boundary;
+      setMovedAndDwelled(sample.movedAndDwelled);
+      if (!stored && locationBoundary) {
+        stored = true;
+        const { latitude, longitude } = locationBoundary.anchor;
+        void updateRecordingSession(id, accountId, { interactionLocation: `${latitude.toFixed(4)}, ${longitude.toFixed(4)}` }).catch(() => {});
+      }
+    }).then(value => { if (active) watcher = value; else value.remove(); }).catch(() => {});
+    return () => { active = false; watcher?.remove(); appSubscription.remove(); setMovedAndDwelled(false); };
+  }, [accountId, locationAllowed, recording]);
 
   const elapsedMs = recording ? recorderState.durationMillis ?? 0 : 0;
   useEffect(() => { onDurationChange?.(elapsedMs); }, [onDurationChange, elapsedMs]);
@@ -222,6 +252,8 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
         throw new Error('Field capture is unavailable for this account. No audio was recorded.');
       }
       fieldCapture.current = Boolean(consentAt);
+      const useLocation = consentAt && Platform.OS === 'ios' && await Location.requestForegroundPermissionsAsync().then(result => result.granted).catch(() => false);
+      setLocationAllowed(Boolean(useLocation));
       const queuedSessions = await listRecordingSessions(accountId);
       await assertLocalQueueCapacity(queuedSessions.map(session => session.localUri));
       const permission = await requestRecordingPermissionsAsync();
@@ -310,6 +342,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       <Text style={styles.buttonText}>{paused ? 'Resume recording' : 'Pause recording'}</Text>
     </Pressable>}
     {suggestEnd && <Text style={styles.note}>A quiet interval may mark the end of this interaction. End and save when ready.</Text>}
+    {recording && movedAndDwelled && <Text accessibilityLiveRegion="polite" style={styles.note}>{suggestEnd ? 'Movement and silence suggest a new interaction. End this recording before the next customer.' : 'Location changed. Confirm the interaction boundary manually.'}</Text>}
     <Text accessibilityLiveRegion="polite" style={styles.note}>{error ?? (recording ? paused ? 'Recording paused' : Platform.OS === 'android' ? `Recording is visible in the Android notification · ${audioRoute}` : `Recording · ${audioRoute}` : visible ? 'Field capture requires account access and participant consent' : '')}</Text>
   </View>;
 }

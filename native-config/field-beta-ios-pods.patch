@@ -1,0 +1,12 @@
+--- ios/Podfile.lock
++++ ios/Podfile.lock
+@@ -54,0 +55,2 @@
++  - ExpoLocation (19.0.8):
++    - ExpoModulesCore
+@@ -2124,0 +2127 @@
++  - ExpoLocation (from `../node_modules/expo-location/ios`)
+@@ -2245,0 +2249,2 @@
++  ExpoLocation:
++    :path: "../node_modules/expo-location/ios"
+@@ -2426,0 +2432 @@
++  ExpoLocation: d5b61cb4970fa982e39ca94246a206a0c3b812ca
