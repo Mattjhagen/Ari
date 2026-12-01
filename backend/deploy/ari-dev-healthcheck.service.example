@@ -1,0 +1,21 @@
+[Unit]
+Description=Check the local Ari development API liveness endpoint
+
+[Service]
+Type=oneshot
+User=matt
+Group=matt
+ExecStart=/usr/bin/curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8787/healthz --output /dev/null
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ari-dev-health

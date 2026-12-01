@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodically check the local Ari development API
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+AccuracySec=10s
+Unit=ari-dev-healthcheck.service
+
+[Install]
+WantedBy=timers.target

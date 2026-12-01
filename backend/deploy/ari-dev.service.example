@@ -1,0 +1,43 @@
+[Unit]
+Description=Ari shared development backend
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=5min
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=matt
+Group=matt
+WorkingDirectory=/home/matt/MMG-Field
+EnvironmentFile=/home/matt/.config/ari/backend-dev.env
+Environment=NODE_ENV=development
+ExecStartPre=/usr/bin/test -r /home/matt/.config/ari/backend-dev.env
+ExecStartPre=/usr/bin/test -d /home/matt/.local/share/ari/dev-jobs
+ExecStart=/usr/bin/node /home/matt/MMG-Field/backend/server.mjs
+Restart=on-failure
+RestartSec=5s
+KillSignal=SIGTERM
+TimeoutStopSec=150s
+UMask=0077
+TasksMax=256
+LimitNOFILE=8192
+CPUAccounting=true
+MemoryAccounting=true
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/home/matt/.local/share/ari/dev-jobs
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ari-dev
+
+[Install]
+WantedBy=multi-user.target
