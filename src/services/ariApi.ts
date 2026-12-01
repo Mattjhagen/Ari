@@ -6,6 +6,21 @@ import type { RecordingSession } from '@/persistence/database';
 const API_BASE_KEY = 'ari.api.baseUrl';
 const TOKEN_KEY = (accountId: string) => `ari.api.token.${Array.from(accountId, c => c.codePointAt(0)?.toString(16)).join('-')}`;
 
+export class AriApiError extends Error {
+  constructor(message: string, readonly status: number, readonly retryAfterMs?: number) {
+    super(message);
+    this.name = 'AriApiError';
+  }
+}
+
+function retryAfterMilliseconds(value: string | null) {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(7 * 24 * 60 * 60_000, seconds * 1000);
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, Math.min(7 * 24 * 60 * 60_000, date - Date.now())) : undefined;
+}
+
 export type RemoteRecording = {
   id: string; state: string; createdAt: string; updatedAt?: string; durationMs: number;
   upload: { state: string; checksum?: string; bytes?: number };
@@ -18,7 +33,7 @@ export type RemoteRecording = {
 export type IntelCategory = 'for-you' | 'industry' | 'technology' | 'sales' | 'local' | 'business' | 'personal';
 export type IntelArticle = {
   id: string; title: string; publisher: string; canonicalUrl: string; publishedAt: string; retrievedAt: string;
-  imageUrl?: string; imageAlt?: string; imageAttribution?: string; imageProvenance?: 'rss-media-thumbnail' | 'rss-media-content' | 'rss-image-enclosure' | 'rss-embedded-image' | 'open-graph' | 'twitter-card' | 'json-ld-article-image'; imageRights?: 'publisher-permitted' | 'public-domain' | 'licensed' | 'disabled'; imageRightsUrl?: string; imageWidth?: number; imageHeight?: number; imageContentType?: string; imageValidationStatus?: 'feed-metadata-only'; imageCacheAllowed?: boolean; description: string; topics: string[]; categories: IntelCategory[]; sourceId: string;
+  imageUrl?: string; imageOriginalUrl?: string; imageAlt?: string; imageAttribution?: string; imagePublisher?: string; imageSourceType?: string; imageProvenance?: 'rss-media-thumbnail' | 'rss-media-content' | 'rss-image-enclosure' | 'rss-embedded-image' | 'open-graph' | 'twitter-card' | 'json-ld-article-image'; imageRights?: 'publisher-permitted' | 'public-domain' | 'licensed' | 'disabled'; imageRightsUrl?: string; imagePermissionStatus?: string; imageWidth?: number; imageHeight?: number; imageBytes?: number; imageChecksum?: string; imageContentType?: string; imageValidationStatus?: 'validated' | 'metadata-unverified'; imageValidatedAt?: string; imageCacheStatus?: 'hit' | 'stored' | 'not-permitted'; imageCacheAllowed?: boolean; visualType?: 'editorial-image' | 'category-artwork'; visualFallbackCategory?: string; visualFallbackId?: string; visualFallbackLabel?: string; description: string; topics: string[]; categories: IntelCategory[]; sourceId: string;
   score?: number; relevanceReason?: string; matchedTopics?: string[]; saved?: boolean; feedback?: string | null;
   summary?: null; summaryState?: 'unavailable'; sourceExcerpt?: string | null;
 };
@@ -88,7 +103,16 @@ export async function getPrivateConversation(accountId: string, conversationId: 
 export async function sendPrivateMessage(accountId: string, conversationId: string, text: string, articleId?: string) {
   const idempotencyKey = `${Date.now().toString(36)}-${(await Crypto.randomUUID()).replaceAll('-', '')}`;
   const response = await authenticatedRequest(accountId, `/v1/conversations/${encodeURIComponent(conversationId)}/messages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, idempotencyKey, ...(articleId ? { articleId } : {}) }) });
-  if (!response.ok) throw new Error(`Ari could not answer this message (${response.status}). Your message is saved and can be retried.`);
+  if (!response.ok) {
+    let detail = '';
+    try { detail = String((await response.json() as { error?: unknown }).error ?? ''); } catch { /* status still determines the safe fallback */ }
+    const message = response.status === 403 && /provider requests are disabled|unauthorized for groq/i.test(detail)
+      ? 'Groq is configured but the backend provider authorization gate is closed. Your saved message can be retried after the gate is enabled.'
+      : response.status === 403
+        ? 'This session lacks private conversation permission. Ari will restore the draft if the service did not save it.'
+        : `Ari could not answer this message (${response.status}). If saved, the message can be retried.`;
+    throw new AriApiError(message, response.status);
+  }
   return (await response.json() as { conversation: PrivateConversation }).conversation;
 }
 
@@ -222,7 +246,15 @@ export async function uploadRecording(session: RecordingSession, expectedChecksu
   });
   let body: RemoteRecording;
   try { body = JSON.parse(result.body) as RemoteRecording; } catch { throw new Error(`Ari upload returned an invalid response (${result.status}).`); }
-  if (result.status < 200 || result.status >= 300) throw new Error('error' in body ? String((body as unknown as { error: string }).error) : `Ari upload failed (${result.status}).`);
+  if (result.status < 200 || result.status >= 300) {
+    const serverMessage = 'error' in body ? String((body as unknown as { error: string }).error) : `Ari upload failed (${result.status}).`;
+    const message = result.status === 403
+      ? 'The backend denied recording authorization. Your encrypted local recording is preserved; resolve the account or synthetic-processing permission before retrying.'
+      : result.status === 401
+        ? 'The Ari session expired. Sign in again before retrying this upload.'
+        : serverMessage;
+    throw new AriApiError(message, result.status, retryAfterMilliseconds(result.headers?.['Retry-After'] ?? result.headers?.['retry-after'] ?? null));
+  }
   if (body.upload?.checksum !== currentChecksum || !['verified', 'processing'].includes(body.upload?.state)) throw new Error('Ari did not confirm the uploaded checksum.');
   return { ...body, checksum: currentChecksum };
 }

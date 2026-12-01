@@ -66,6 +66,32 @@ describe('single-owner audio player lifecycle', () => {
     await expect(owner.playRange('evidence:bad', async () => 'original.m4a', 1900, 1200)).rejects.toThrow(/range is invalid/);
   });
 
+  it('waits for native loading and actual playback state before reporting success', async () => {
+    const calls: string[] = [];
+    const player: AudioPlayerPort = {
+      pause: () => calls.push('pause'), replace: () => calls.push('replace'), play: () => calls.push('play'),
+      seekTo: async () => {}, preparePlayback: async () => { calls.push('prepare'); },
+      waitUntilLoaded: async () => { calls.push('loaded'); }, waitUntilPlaying: async () => { calls.push('playing'); },
+    };
+    const owner = new AudioPlaybackLifecycle(player);
+    expect(await owner.playAfter('recording', async () => 'decrypted-original.m4a')).toBe(true);
+    expect(calls).toEqual(['prepare', 'replace', 'loaded', 'play', 'playing']);
+    expect(owner.getOwner()).toBe('recording');
+  });
+
+  it('does not claim playback started when native audio never enters playing state', async () => {
+    const calls: string[] = [];
+    const player: AudioPlayerPort = {
+      pause: () => calls.push('pause'), replace: () => calls.push('replace'), play: () => calls.push('play'),
+      seekTo: async () => {}, waitUntilLoaded: async () => {},
+      waitUntilPlaying: async () => { throw new Error('playback timed out'); },
+    };
+    const owner = new AudioPlaybackLifecycle(player);
+    await expect(owner.playAfter('recording', async () => 'decrypted-original.m4a')).rejects.toThrow('playback timed out');
+    expect(calls).toEqual(['replace', 'play', 'pause']);
+    expect(owner.getOwner()).toBeNull();
+  });
+
   it('keeps the root player usable across repeated History section switches', async () => {
     const fake = mockPlayer();
     const owner = new AudioPlaybackLifecycle(fake.player);

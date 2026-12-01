@@ -19,14 +19,13 @@ import { NativeRecordingControl } from '@/components/NativeRecordingControl';
 import { listRecordingSessions, type RecordingSession } from '@/persistence/database';
 import { VoicePreferencesPanel } from '@/components/VoicePreferencesPanel';
 import { BackendConnectionPanel } from '@/components/BackendConnectionPanel';
-import { drainRecordingQueue, recoverInterruptedRecordings, refreshRecordingStatuses, removeRecording, retryProcessing } from '@/services/uploadQueue';
+import { drainRecordingQueue, recoverInterruptedRecordings, refreshRecordingStatuses, removeRecording, retryProcessing, retryUpload } from '@/services/uploadQueue';
 import { getAudioUrl } from '@/services/ariApi';
 import { IntelPanel } from '@/components/IntelPanel';
 import { decryptRecordingToCache, deleteQueuedAudio } from '@/services/secureAudioQueue';
 import { useAudioPlayback, useAudioPlaybackOwner } from '@/audio/AudioPlaybackProvider';
 import { DEFAULT_HISTORY_SECTION, getVisibleSurface, HISTORY_SECTIONS, PRIMARY_TABS, PRIMARY_TAB_ICONS, type HistorySection, type PrimaryTab } from '@/navigation/tabs';
 import { ConversationHistoryList, PrivateConversationPanel } from '@/components/PrivateConversationPanel';
-import { createPrivateConversation } from '@/services/ariApi';
 import { getResponsiveLayout } from '@/theme/responsive';
 import { connectPresentation, orbModeForSwipe, type ConnectState } from '@/connect/gesture';
 import { getConnectDestinations, getConnectRoomToken, releaseConnectFloor, renewConnectFloor, requestConnectFloor, type ConnectDestination } from '@/services/ariApi';
@@ -270,13 +269,10 @@ export default function Home() {
 
   async function openNewPrivateConversation() {
     if (!profile) return;
-    try {
-      playback.pause();
-      const conversation = await createPrivateConversation(profile.accountId);
-      setPrivateConversationId(conversation.id);
-    } catch (reason) {
-      Alert.alert('Private conversation unavailable', reason instanceof Error ? reason.message : 'Connect an authenticated Ari reasoning service to start a private conversation.');
-    }
+    playback.pause();
+    // Persist only after the first user message. Opening and then closing the
+    // composer must not create empty history records.
+    setPrivateConversationId('new');
   }
 
   function requestSignOut() {
@@ -379,7 +375,7 @@ export default function Home() {
         <View accessibilityRole="tablist" style={styles.historySegments}>{HISTORY_SECTIONS.map(section => <Pressable key={section} accessibilityRole="tab" accessibilityLabel={section} accessibilityState={{ selected: historySection === section }} onPress={() => selectHistorySection(section)} style={[styles.historySegment, historySection === section && styles.historySegmentSelected]}><Text numberOfLines={2} style={[styles.historySegmentText, historySection === section && styles.historySegmentTextSelected]}>{section}</Text></Pressable>)}</View>
         <View style={styles.historyBody}>
           <ScrollView ref={ref => { historyScrollRefs.current.Conversations = ref; }} onScroll={event => { historyScrollOffsets.current.Conversations = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={100} style={[styles.historyScroll, historySection !== 'Conversations' && styles.historyScrollHidden]} contentContainerStyle={styles.historyScrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {profile && <ConversationHistoryList accountId={profile.accountId} onNew={() => void openNewPrivateConversation()} onOpen={id => { playback.pause(); setPrivateConversationId(id); }} />}
+            {profile && <ConversationHistoryList accountId={profile.accountId} onNew={() => void openNewPrivateConversation()} onOpen={id => { playback.pause(); setHistoryOpen(false); setPrivateConversationId(id); }} />}
           </ScrollView>
           <ScrollView ref={ref => { historyScrollRefs.current.Recordings = ref; }} onScroll={event => { historyScrollOffsets.current.Recordings = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={100} style={[styles.historyScroll, historySection !== 'Recordings' && styles.historyScrollHidden]} contentContainerStyle={styles.historyScrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {recordings.filter(session => matchesRecordingSearch(session, historySearch)).length === 0 ? <Timeline title={historySearch ? 'No matching recordings' : 'No recordings yet'} detail={historySearch ? 'Try another search.' : 'Start an authorized synthetic session from Today.'} /> : [...recordings].filter(session => matchesRecordingSearch(session, historySearch)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(session => <RecordingReview key={session.id} session={session} historyMode onChange={() => { if (profile) void listRecordingSessions(profile.accountId).then(setRecordings); }} />)}
@@ -405,7 +401,7 @@ export default function Home() {
         <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => setRename(null)}><Text style={styles.secondaryButtonText}>Cancel</Text></Pressable>
       </View>
     </Modal>
-    {profile && <PrivateConversationPanel visible={privateConversationId !== null} accountId={profile.accountId} conversationId={privateConversationId} onClose={() => setPrivateConversationId(null)} />}
+    {profile && <PrivateConversationPanel visible={privateConversationId !== null} accountId={profile.accountId} conversationId={privateConversationId === 'new' ? null : privateConversationId} onConversationCreated={id => setPrivateConversationId(id)} onClose={() => setPrivateConversationId(null)} />}
   </View></MotionProvider>;
 }
 
@@ -477,8 +473,8 @@ function RecordingReview({ session, onChange, historyMode = false }: { session: 
   }
   async function retry() {
     try {
-      if (session.jobId && session.processingState === 'retryable_error') await retryProcessing(session);
-      else await drainRecordingQueue(session.accountId);
+      if (session.jobId && ['retryable_error', 'authorization_blocked', 'speech_retryable'].includes(session.processingState)) await retryProcessing(session);
+      else await retryUpload(session);
       setMessage('Retry queued. Status will refresh automatically.'); onChange();
     } catch (cause) { setMessage(cause instanceof Error ? cause.message : 'Retry could not be started.'); }
   }
@@ -491,14 +487,14 @@ function RecordingReview({ session, onChange, historyMode = false }: { session: 
   function showMore() {
     const actions = [
       { text: 'Cancel', style: 'cancel' as const },
-      ...((session.uploadState === 'pending' || session.uploadState === 'upload_retryable' || ['retryable_error', 'speech_retryable'].includes(session.processingState)) ? [{ text: 'Retry upload or processing', onPress: () => { void retry(); } }] : []),
+      ...((['pending', 'upload_retryable', 'authentication_required', 'authorization_blocked'].includes(session.uploadState) || ['retryable_error', 'authorization_blocked', 'speech_retryable'].includes(session.processingState)) ? [{ text: 'Retry upload or processing', onPress: () => { void retry(); } }] : []),
       { text: 'Delete recording', style: 'destructive' as const, onPress: confirmDelete },
     ];
     Alert.alert('Recording options', 'Manage this saved session.', actions);
   }
   const coaching = session.coaching;
   return <View style={historyMode ? styles.historyRecording : styles.emptySection}>
-    {historyMode && <View style={styles.historyRecordingHeader}><Pressable accessibilityRole="button" accessibilityLabel={`Show recording details from ${formatActivityDate(session.createdAt)}`} accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} style={styles.historyRecordingToggle}><Ionicons name="mic-outline" size={19} color={colors.goldBright} /><View style={styles.recordingSummary}><Text numberOfLines={1} style={styles.cardTitle}>{session.title ?? (session.processingState === 'complete' ? 'Conversation analysis' : 'Recording')}</Text><Text numberOfLines={2} style={styles.historyRecordingDate}>{session.audioScope === 'synthetic' ? 'Synthetic test' : session.audioScope === 'field-consented' ? 'Consented field · local only' : 'Unverified legacy audio'} · {formatActivityDate(session.createdAt)} · {Math.floor(session.durationMs / 60000)}:{String(Math.floor(session.durationMs / 1000) % 60).padStart(2, '0')} · {humanizeDisposition(session.processingState)}</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Recording options" onPress={showMore} style={styles.recordingOverflow}><Ionicons name="ellipsis-horizontal" size={22} color={colors.muted} /></Pressable></View>}
+    {historyMode && <View style={styles.historyRecordingHeader}><Pressable accessibilityRole="button" accessibilityLabel={`Show recording details from ${formatActivityDate(session.createdAt)}`} accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} style={styles.historyRecordingToggle}><Ionicons name="mic-outline" size={19} color={colors.goldBright} /><View style={styles.recordingSummary}><Text numberOfLines={1} style={styles.cardTitle}>{session.title && !/^recording in progress$/i.test(session.title.trim()) ? session.title : session.processingState === 'recording' ? 'Recording in progress' : session.processingState === 'complete' ? 'Conversation analysis' : 'Recorded conversation'}</Text><Text numberOfLines={2} style={styles.historyRecordingDate}>{session.audioScope === 'synthetic' ? 'Synthetic test' : session.audioScope === 'field-consented' ? 'Consented field · local only' : 'Unverified legacy audio'} · {formatActivityDate(session.createdAt)} · {Math.floor(session.durationMs / 60000)}:{String(Math.floor(session.durationMs / 1000) % 60).padStart(2, '0')} · {humanizeDisposition(session.processingState)}</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Recording options" onPress={showMore} style={styles.recordingOverflow}><Ionicons name="ellipsis-horizontal" size={22} color={colors.muted} /></Pressable></View>}
     {(!historyMode || expanded) && <View style={historyMode ? styles.historyRecordingDetails : undefined}>
     {!historyMode && <Text style={styles.cardTitle}>Recording · {Math.floor(session.durationMs / 60000)}:{String(Math.floor(session.durationMs / 1000) % 60).padStart(2, '0')}</Text>}
     <Text style={styles.cardBody}>Upload: {humanizeSyncState(session.uploadState)} · Processing: {humanizeDisposition(session.processingState)}</Text>
@@ -508,7 +504,7 @@ function RecordingReview({ session, onChange, historyMode = false }: { session: 
     {coaching && <><Text style={styles.subsection}>Conversation intelligence</Text>{typeof coaching.summary === 'string' && <Text style={styles.cardBody}>{coaching.summary}</Text>}{session.outcome && <Text style={styles.caption}>Outcome: {humanizeDisposition(session.outcome)} · Training: {humanizeDisposition(session.trainingRelevance ?? 'unclassified')}</Text>}{session.categories?.length ? <Text style={styles.caption}>Focus: {session.categories.map(humanizeDisposition).join(' · ')}</Text> : null}{renderCoachingList('Strengths', coaching.strengths, false, styles)}{renderCoachingList('Improvement opportunities', coaching.weaknesses, false, styles)}{renderCoachingList('Objections', coaching.objections, false, styles)}{renderCoachingList('Actionable coaching', coaching.coaching, false, styles)}{renderEvidencePlayback(coaching.evidence, session.durationMs, range => void play('original', range), styles, colors)}</>}
     {session.lastError && <Text style={styles.errorText}>{session.lastError}</Text>}
     {message ? <Text accessibilityLiveRegion="polite" style={styles.caption}>{message}</Text> : null}
-    {!historyMode && (session.uploadState === 'pending' || session.uploadState === 'upload_retryable' || ['retryable_error', 'speech_retryable'].includes(session.processingState)) && <Pressable accessibilityRole="button" onPress={() => void retry()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Retry upload or processing</Text></Pressable>}
+    {!historyMode && (['pending', 'upload_retryable', 'authentication_required', 'authorization_blocked'].includes(session.uploadState) || ['retryable_error', 'authorization_blocked', 'speech_retryable'].includes(session.processingState)) && <Pressable accessibilityRole="button" onPress={() => void retry()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Retry upload or processing</Text></Pressable>}
     {!historyMode && <Pressable accessibilityRole="button" onPress={confirmDelete} style={styles.secondaryButton}><Text style={[styles.secondaryButtonText, { color: '#E6A39B' }]}>Delete session and cloud data</Text></Pressable>}
     </View>}
   </View>;

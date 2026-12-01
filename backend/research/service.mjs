@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { parseArticlePageImage, parseSyndicationFeed, scoreArticles, validateResearchSources } from './feed-parser.mjs';
-import { fetchPublicArticlePage, fetchPublicFeed } from './safe-fetch.mjs';
+import { fetchAuthorizedArticleImage, fetchPublicArticlePage, fetchPublicFeed } from './safe-fetch.mjs';
 import { createResearchScheduler } from './scheduler.mjs';
 
 const registryPath = fileURLToPath(new URL('./sources.json', import.meta.url));
@@ -53,7 +53,7 @@ function validatePreferences(value, sources) {
   return { topics, publishers, timezone, briefingTime, briefingEnabled: typeof value?.briefingEnabled === 'boolean' ? value.briefingEnabled : false };
 }
 
-export function createResearchService({ directory, sources, fetchSource = fetchPublicFeed, fetchArticlePage = fetchPublicArticlePage, now = () => Date.now(), cacheMinutes = 15 }) {
+export function createResearchService({ directory, sources, fetchSource = fetchPublicFeed, fetchArticlePage = fetchPublicArticlePage, fetchImage = fetchAuthorizedArticleImage, imageStorage, now = () => Date.now(), cacheMinutes = 15, maxImagesPerSourceRefresh = 8 }) {
   if (!directory || !resolve(directory).startsWith('/')) throw new Error('Intel storage path must be absolute.');
   const registry = validateResearchSources(sources);
   const researchDir = join(resolve(directory), 'intel');
@@ -62,6 +62,77 @@ export function createResearchService({ directory, sources, fetchSource = fetchP
   const statusPath = join(researchDir, 'source-status.json');
   const accountPath = accountId => join(researchDir, 'accounts', accountKey(accountId) + '.json');
   const emptyAccount = { version: 1, preferences: { topics: [], publishers: [], timezone: 'UTC', briefingTime: '07:00', briefingEnabled: false }, saved: [], feedback: {}, updatedAt: new Date(now()).toISOString() };
+
+  async function resolveImage(article, source, candidate) {
+    try {
+      if (typeof candidate.url !== 'string') return false;
+      const fetched = await fetchImage(candidate.url, source, { timeoutMs: 5_000, maxBytes: 4 * 1024 * 1024, maxRedirects: 1 });
+      const checksum = createHash('sha256').update(fetched.body).digest('hex');
+      const rights = source.imagePermissionReview;
+      const image = {
+        imageUrl: fetched.finalUrl,
+        imageOriginalUrl: fetched.finalUrl,
+        imageSourceType: candidate.provenance,
+        imageProvenance: candidate.provenance,
+        imagePublisher: source.publisher,
+        imageAttribution: candidate.attribution || rights.attribution,
+        imageRights: source.imagePolicy,
+        imageRightsUrl: source.imageRightsUrl,
+        imagePermissionStatus: rights.verificationStatus,
+        imageCacheAllowed: rights.cache === true,
+        imageWidth: fetched.width,
+        imageHeight: fetched.height,
+        imageContentType: fetched.contentType,
+        imageBytes: fetched.bytes,
+        imageChecksum: checksum,
+        imageValidationStatus: 'validated',
+        imageValidatedAt: new Date(now()).toISOString(),
+      };
+      if (rights.cache === true && imageStorage) {
+        const extension = fetched.contentType === 'image/png' ? 'png' : fetched.contentType === 'image/webp' ? 'webp' : 'jpg';
+        const key = `intel-images/v1/${checksum}.${extension}`;
+        let cached = false;
+        try {
+          const head = await imageStorage.head(key);
+          cached = head.Metadata?.sha256 === checksum && Number(head.ContentLength) === fetched.bytes;
+        } catch { /* First write or an invalid cache object is replaced below. */ }
+        if (!cached) await imageStorage.put(key, fetched.body, { contentType: fetched.contentType, sha256: checksum, kind: 'editorial-image' });
+        await imageStorage.verify(key, checksum);
+        image.imageCacheKey = key;
+        image.imageCacheStatus = cached ? 'hit' : 'stored';
+      } else image.imageCacheStatus = 'not-permitted';
+      Object.assign(article, image);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function presentArticle(article) {
+    const result = { ...article };
+    delete result.imageCandidates;
+    if (result.imageCacheKey) {
+      try { result.imageUrl = await imageStorage.signedReadUrl(result.imageCacheKey, 3600); }
+      catch { result.imageUrl = undefined; }
+    }
+    if (result.imageValidationStatus !== 'validated' || !['publisher-permitted', 'public-domain', 'licensed'].includes(result.imageRights) || result.imagePermissionStatus !== 'verified') {
+      for (const key of ['imageUrl','imageCacheKey','imageOriginalUrl','imageAttribution','imageProvenance','imageSourceType','imagePublisher','imageWidth','imageHeight','imageContentType','imageBytes','imageChecksum']) delete result[key];
+      result.visualType = 'category-artwork';
+      result.visualFallbackCategory = result.categories?.[0] ?? 'industry';
+      result.visualFallbackId = `${result.visualFallbackCategory}-${createHash('sha256').update(result.id).digest('hex').slice(0, 2)}`;
+      result.visualFallbackLabel = 'Illustrative category artwork · not article photography';
+      result.imageCacheAllowed = false;
+    } else {
+      result.visualType = 'editorial-image';
+      result.visualFallbackCategory = result.categories?.[0] ?? 'industry';
+      if (!result.imageUrl) {
+        result.visualType = 'category-artwork';
+        result.visualFallbackId = `${result.visualFallbackCategory}-${createHash('sha256').update(result.id).digest('hex').slice(0, 2)}`;
+        result.visualFallbackLabel = 'Illustrative category artwork · image unavailable';
+      }
+    }
+    return result;
+  }
 
   async function getAccount(accountId) {
     if (!safeAccount(accountId)) throw new Error('Intel account scope is invalid.');
@@ -99,12 +170,24 @@ export function createResearchService({ directory, sources, fetchSource = fetchP
           const articles = parseSyndicationFeed(response.body, source, { now: now(), maxArticles: 80 });
           if (source.openGraphImagesAllowed === true && ['publisher-permitted', 'public-domain', 'licensed'].includes(source.imagePolicy)) {
             for (let index = 0; index < Math.min(3, articles.length); index += 1) {
-              if (articles[index].imageUrl) continue;
+              if (articles[index].imageCandidates?.length) continue;
               try {
                 const page = await fetchArticlePage(articles[index].canonicalUrl, source, { timeoutMs: 5_000, maxBytes: 512 * 1024, maxRedirects: 1 });
-                const image = parseArticlePageImage(page.body, source);
-                if (image) Object.assign(articles[index], { imageUrl: image.url, imageAlt: image.alt, imageAttribution: image.attribution, imageProvenance: image.provenance, imageRights: image.rights, imageRightsUrl: source.imageRightsUrl, imageWidth: image.width, imageHeight: image.height, imageValidationStatus: image.validationStatus, imageCacheAllowed: image.cacheAllowed === true });
+                const image = parseArticlePageImage(page.body, { ...source, pageUrl: articles[index].canonicalUrl });
+                if (image) articles[index].imageCandidates = [image];
               } catch { /* Optional publisher metadata discovery must not break feed ingestion. */ }
+            }
+          }
+          let validatedImages = 0;
+          for (const article of articles) {
+            const candidates = article.imageCandidates ?? [];
+            if (candidates.length && validatedImages < maxImagesPerSourceRefresh) {
+              validatedImages += 1;
+              for (const candidate of candidates.slice(0, 4)) if (await resolveImage(article, source, candidate)) break;
+            }
+            delete article.imageCandidates;
+            if (article.imageValidationStatus !== 'validated') {
+              for (const key of ['imageUrl','imageAttribution','imageProvenance','imageWidth','imageHeight','imageContentType','imageCacheAllowed']) delete article[key];
             }
           }
           return { source, articles, status: { state: 'available', articleCount: articles.length, checkedAt: new Date(now()).toISOString() } };
@@ -114,7 +197,13 @@ export function createResearchService({ directory, sources, fetchSource = fetchP
       }));
       const current = await readJson(articlePath, []);
       const byUrl = new Map(current.map(article => [article.canonicalUrl, article]));
-      for (const result of results) for (const article of result.articles) byUrl.set(article.canonicalUrl, article);
+      for (const result of results) for (const article of result.articles) {
+        const old = byUrl.get(article.canonicalUrl);
+        if (!article.imageUrl && old?.imageValidationStatus === 'validated' && old.imageRights === result.source.imagePolicy && result.source.imagePermissionReview?.verificationStatus === 'verified') {
+          for (const key of ['imageUrl','imageOriginalUrl','imageSourceType','imageProvenance','imagePublisher','imageAttribution','imageRights','imageRightsUrl','imagePermissionStatus','imageCacheAllowed','imageWidth','imageHeight','imageContentType','imageBytes','imageChecksum','imageValidationStatus','imageValidatedAt','imageCacheKey','imageCacheStatus']) if (old[key] !== undefined) article[key] = old[key];
+        }
+        byUrl.set(article.canonicalUrl, article);
+      }
       const maxAge = now() - 30 * 86_400_000;
       const articles = [...byUrl.values()].filter(article => Date.parse(article.publishedAt) >= maxAge)
         .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 500);
@@ -132,7 +221,7 @@ export function createResearchService({ directory, sources, fetchSource = fetchP
   async function list(accountId, category = 'for-you', limit = 30) {
     const [account, articles, status] = await Promise.all([getAccount(accountId), readJson(articlePath, []), readJson(statusPath, { lastRefreshAt: null, sources: {} })]);
     const ranked = scoreArticles(articles, { preferences: account.preferences, actions: { saved: account.saved, feedback: account.feedback }, category, now: now() });
-    return { articles: ranked.slice(0, limit), categories: ['for-you', ...new Set(registry.flatMap(source => source.categories)), 'sales', 'local', 'personal'].filter((item, index, all) => all.indexOf(item) === index), preferences: account.preferences, savedIds: account.saved, feedback: account.feedback, personalized: account.preferences.topics.length > 0 || account.preferences.publishers.length > 0, rankingMethod: account.preferences.topics.length || account.preferences.publishers.length ? 'local-topic-and-source-preference-with-freshness' : 'deterministic-freshness', fetchedAt: status.lastRefreshAt, sources: registry.map(source => ({ id: source.id, publisher: source.publisher, topics: source.topics, categories: source.categories, status: status.sources[source.id]?.state ?? 'not-fetched', checkedAt: status.sources[source.id]?.checkedAt ?? null, articleCount: status.sources[source.id]?.articleCount ?? 0 })) };
+    return { articles: await Promise.all(ranked.slice(0, limit).map(presentArticle)), categories: ['for-you', ...new Set(registry.flatMap(source => source.categories)), 'sales', 'local', 'personal'].filter((item, index, all) => all.indexOf(item) === index), preferences: account.preferences, savedIds: account.saved, feedback: account.feedback, personalized: account.preferences.topics.length > 0 || account.preferences.publishers.length > 0, rankingMethod: account.preferences.topics.length || account.preferences.publishers.length ? 'local-topic-and-source-preference-with-freshness' : 'deterministic-freshness', fetchedAt: status.lastRefreshAt, sources: registry.map(source => ({ id: source.id, publisher: source.publisher, topics: source.topics, categories: source.categories, status: status.sources[source.id]?.state ?? 'not-fetched', checkedAt: status.sources[source.id]?.checkedAt ?? null, articleCount: status.sources[source.id]?.articleCount ?? 0 })) };
   }
 
   async function savePreferences(accountId, value) {
@@ -171,7 +260,7 @@ export function createResearchService({ directory, sources, fetchSource = fetchP
     const article = (await readJson(articlePath, [])).find(item => item.id === articleId);
     if (!article) return null;
     const account = await getAccount(accountId);
-    return { ...article, saved: account.saved.includes(articleId), feedback: account.feedback[articleId] ?? null, summary: null, summaryState: 'unavailable', sourceExcerpt: article.description || null };
+    return { ...(await presentArticle(article)), saved: account.saved.includes(articleId), feedback: account.feedback[articleId] ?? null, summary: null, summaryState: 'unavailable', sourceExcerpt: article.description || null };
   }
 
   return { refresh, list, getPreferences: async accountId => (await getAccount(accountId)).preferences, savePreferences, applyAction, detail, sources: registry.map(({ id, publisher, topics, categories }) => ({ id, publisher, topics, categories })), scheduler };

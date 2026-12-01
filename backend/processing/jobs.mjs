@@ -193,6 +193,16 @@ async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4
           delete job.pendingProviderRequest;
           await saveJob(job); scheduleDurableRetry(id, { providers, config, maxAttempts, sleep }, Date.parse(job.nextRetryAt)); break;
         }
+        if (status === 401 || status === 403) {
+          // Authorization failures are not transient provider outages. Preserve
+          // the audio and any completed upstream stage, but require an explicit
+          // retry after an operator changes authorization.
+          job.state = 'authorization_blocked';
+          job.lastError = `Cloud provider authorization failed (HTTP ${status}). The original audio is preserved; retry manually after credentials or authorization are corrected.`;
+          delete job.nextRetryAt;
+          await saveJob(job);
+          return;
+        }
         if (![503].includes(status) || attempt === maxAttempts) break;
         job.state = 'retry_wait'; await saveJob(job);
         await sleep(Math.min(20_000, 1000 * 2 ** (attempt - 1)));

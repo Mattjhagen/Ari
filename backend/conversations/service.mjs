@@ -60,9 +60,19 @@ export function createConversationService({ directory, tokenSecret, reasoningPro
       const prefix = `${accountHash(accountId)}-`;
       const names = (await readdir(directory)).filter(name => name.startsWith(prefix) && conversationIds.test(name));
       const conversations = (await Promise.all(names.map(name => load(accountId, name.slice(prefix.length, -5))))).filter(Boolean);
-      return conversations.filter(item => includeArchived || !item.archived).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt)).map(item => ({ ...item, messages: undefined, lastMessage: item.messages.at(-1)?.content?.slice(0, 180) ?? '' }));
+      return conversations
+        // Older clients persisted a record as soon as the empty composer was
+        // opened. Keep those records recoverable on disk, but do not surface
+        // them as conversations in history.
+        .filter(item => (includeArchived || !item.archived) && (item.messages.length > 0 || item.titleSource !== 'pending'))
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt))
+        .map(item => ({ ...item, messages: undefined, lastMessage: item.messages.at(-1)?.content?.slice(0, 180) ?? '' }));
     },
-    async get(accountId, conversationId) { return load(accountId, conversationId); },
+    async get(accountId, conversationId) {
+      const conversation = await load(accountId, conversationId);
+      if (conversation) conversation.messages.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+      return conversation;
+    },
     async update(accountId, conversationId, patch) {
       return serialize(`${accountId}:${conversationId}`, async () => {
         const conversation = await load(accountId, conversationId);

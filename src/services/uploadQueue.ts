@@ -1,7 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import NetInfo from '@react-native-community/netinfo';
 import { listRetryableRecordingSessions, listRecordingSessions, updateRecordingSession, deleteRecordingSession, type RecordingSession } from '@/persistence/database';
-import { calculateFileSha256, deleteRemoteRecording, getRemoteRecording, hasBackendCredentials, retryRemoteRecording, uploadRecording } from '@/services/ariApi';
+import { AriApiError, calculateFileSha256, deleteRemoteRecording, getRemoteRecording, hasBackendCredentials, retryRemoteRecording, uploadRecording } from '@/services/ariApi';
 import { cleanupSensitiveTemporaryFiles, decryptRecordingToCache, deleteQueuedAudio, encryptedRecordingUri, storeEncryptedRecording } from '@/services/secureAudioQueue';
 import { audioSessionController } from '@/audio/sessionController';
 import { KeyedOperationLock } from '@/services/keyedOperationLock';
@@ -74,8 +74,17 @@ export async function drainRecordingQueue(accountId: string, onChange?: () => vo
           // completion and the same uploaded checksum.
         } catch (cause) {
           const message = cause instanceof Error ? cause.message : 'Upload failed.';
-          const nextRetryAt = new Date(Date.now() + retryDelayMs(Math.max(1, attempts))).toISOString();
-          await updateRecordingSession(session.id, accountId, { uploadState: message.includes('session expired') ? 'authentication_required' : 'upload_retryable', attempts, nextRetryAt, lastError: message });
+          if (cause instanceof AriApiError && cause.status === 403) {
+            await updateRecordingSession(session.id, accountId, { uploadState: 'authorization_blocked', attempts, nextRetryAt: undefined, lastError: message });
+          } else if (cause instanceof AriApiError && cause.status === 401) {
+            await updateRecordingSession(session.id, accountId, { uploadState: 'authentication_required', attempts, nextRetryAt: undefined, lastError: message });
+          } else if (cause instanceof AriApiError && cause.status >= 400 && cause.status < 500 && cause.status !== 408 && cause.status !== 429) {
+            await updateRecordingSession(session.id, accountId, { uploadState: 'upload_rejected', attempts, nextRetryAt: undefined, lastError: message });
+          } else {
+            const providerDelay = cause instanceof AriApiError ? cause.retryAfterMs : undefined;
+            const nextRetryAt = new Date(Date.now() + (providerDelay ?? retryDelayMs(Math.max(1, attempts)))).toISOString();
+            await updateRecordingSession(session.id, accountId, { uploadState: 'upload_retryable', attempts, nextRetryAt, lastError: message });
+          }
         } finally { if (temporaryUri) await deleteQueuedAudio(temporaryUri); }
       });
       onChange?.();
@@ -133,4 +142,12 @@ export async function retryProcessing(session: RecordingSession) {
     await retryRemoteRecording(session.accountId, session.jobId);
     await updateRecordingSession(session.id, session.accountId, { processingState: 'queued', lastError: undefined });
   });
+}
+
+/** User initiated retry after resolving a prior authentication/policy failure. */
+export async function retryUpload(session: RecordingSession) {
+  await recordingLock.run(`${session.accountId}:${session.id}`, async () => {
+    await updateRecordingSession(session.id, session.accountId, { uploadState: 'pending', nextRetryAt: undefined, lastError: undefined });
+  });
+  await drainRecordingQueue(session.accountId);
 }

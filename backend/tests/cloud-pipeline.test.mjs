@@ -309,6 +309,25 @@ test('processing jobs survive restart recovery and never invent a transcript on 
   } finally { globalThis.fetch = previousFetch; await rm(jobDirectory, { recursive: true, force: true }); }
 });
 
+test('provider authorization failure is durably blocked without retrying or losing the original', async () => {
+  const created = await createUploadJob({ id: 'rec_provider_gate', accountId: 'account-a', checksum: hash(bytes), bytes: bytes.length, mimeType: 'audio/wav', durationMs: 1000 });
+  created.job.audio = { key: 'preserve-provider-gate-original', checksum: hash(bytes) };
+  created.job.state = 'queued';
+  await saveJob(created.job);
+  let calls = 0;
+  const providers = {
+    storage: { async verify() { return { body: bytes, checksum: hash(bytes) }; } },
+    transcription: { selectedModel: 'whisper-large-v3-turbo', async transcribe() { calls += 1; throw Object.assign(new Error('cloud provider disabled'), { status: 403, code: 'provider_not_authorized' }); } },
+    analyzer: { async analyze() { throw new Error('Analysis must not run after denied transcription.'); } },
+  };
+  await runProcessingJob('rec_provider_gate', { providers, config: devConfig(), maxAttempts: 4, sleep: async () => {} });
+  const saved = await readJob('rec_provider_gate');
+  assert.equal(calls, 1);
+  assert.equal(saved.state, 'authorization_blocked');
+  assert.equal(saved.audio.key, 'preserve-provider-gate-original');
+  assert.match(saved.lastError, /authorization failed/i);
+});
+
 test('live processing switch blocks non-synthetic jobs before storage or provider calls', async () => {
   const created = await createUploadJob({ id: 'rec_live_off', accountId: 'account-a', checksum: hash(bytes), bytes: bytes.length, mimeType: 'audio/mp4', durationMs: 1000 });
   const job = created.job; job.synthetic = false; job.audio = { key: 'must-not-read', checksum: hash(bytes) }; job.state = 'queued'; await saveJob(job);

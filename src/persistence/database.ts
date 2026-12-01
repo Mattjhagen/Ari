@@ -153,7 +153,9 @@ export async function markIntelActionSynced(accountId: string, key: string) {
 export async function listRetryableRecordingSessions(accountId: string) {
   const sessions = await listRecordingSessions(accountId);
   const now = Date.now();
-  return sessions.filter(session => isUploadEligible(session.audioScope) && ['pending', 'uploading', 'upload_retryable', 'authentication_required'].includes(session.uploadState) && session.localUri && (session.uploadState === 'authentication_required' || !session.nextRetryAt || new Date(session.nextRetryAt).getTime() <= now));
+  // Authorization and credential failures are terminal until a user retries;
+  // do not wake the network queue repeatedly for a permanent 401/403.
+  return sessions.filter(session => isUploadEligible(session.audioScope) && ['pending', 'uploading', 'upload_retryable'].includes(session.uploadState) && session.localUri && (!session.nextRetryAt || new Date(session.nextRetryAt).getTime() <= now));
 }
 
 export async function updateRecordingSession(id: string, accountId: string, changes: Partial<RecordingSession>) {

@@ -56,7 +56,7 @@ function publicJob(job, debriefUrl) {
     title: job.title, outcome: job.outcome, trainingRelevance: job.trainingRelevance, categories: job.categories, language: job.transcript?.language,
     transcriptionProvenance: job.transcriptionProvenance, analysisProvenance: job.analysisProvenance, speechState: job.speechState,
     debrief: job.debrief ? { url: debriefUrl, checksum: job.debrief.checksum, bytes: job.debrief.bytes } : undefined,
-    error: ['retryable_error', 'speech_retryable', 'retry_wait'].includes(job.state) ? job.lastError : undefined,
+    error: ['retryable_error', 'authorization_blocked', 'speech_retryable', 'retry_wait'].includes(job.state) ? job.lastError : undefined,
     ...(job.nextRetryAt ? { nextRetryAt: job.nextRetryAt } : {}),
   };
 }
@@ -311,7 +311,7 @@ export function createAriApi({ config, providers, schedule, research, conversati
         const job = await readJob(retryMatch[1]);
         if (!job || job.accountId !== identity.accountId) return send(response, 404, { error: 'Recording was not found.' });
         if (!isProcessingAuthorized(job, config)) return send(response, 403, { error: 'Processing is disabled for this job or account.' });
-        if (!['retryable_error', 'upload_retryable', 'speech_retryable'].includes(job.state)) return send(response, 409, { error: 'This recording is not waiting for retry.' });
+        if (!['retryable_error', 'authorization_blocked', 'upload_retryable', 'speech_retryable'].includes(job.state)) return send(response, 409, { error: 'This recording is not waiting for retry.' });
         if (job.pendingProviderRequest && providers.usageLedger?.snapshot) {
           const usage = (await providers.usageLedger.snapshot()).entries.find(entry => entry.requestId === job.pendingProviderRequest.requestId);
           if (usage && ['reserved', 'settled', 'ambiguous'].includes(usage.status)) return send(response, 409, { error: 'The previous provider result may already have been billed. Retry is blocked to prevent duplicate processing; reconcile the reservation before creating a new authorized attempt.', code: 'provider_outcome_requires_reconciliation' });
@@ -363,7 +363,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if ((directoryInfo.mode & 0o077) !== 0 || (typeof process.getuid === 'function' && directoryInfo.uid !== process.getuid())) throw new Error('ARI_JOB_DIRECTORY must be owned by the service user with owner-only access.');
   const providers = await createProviders(config);
   const researchSources = await loadResearchSources(config.researchSourceRegistry);
-  const research = createResearchService({ directory: config.jobDirectory, sources: researchSources });
+  const research = createResearchService({ directory: config.jobDirectory, sources: researchSources, imageStorage: providers.storage });
   const conversations = createConversationService({ directory: `${config.jobDirectory}/private-conversations`, tokenSecret: config.apiTokenSecret, reasoningProvider: providers.chat });
   const livekit = createLiveKitTransport(config);
   const connect = createFloorControl({
