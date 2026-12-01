@@ -20,6 +20,17 @@
         }
       ],
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Ari uses your location only during a consented field session to help notice when you leave a stop. Recording continues if you decline. Location is never used to start a new recording.",
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "isIosBackgroundLocationEnabled": false,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false
+        }
+      ],
+      [
         "@livekit/react-native-expo-plugin",
         {
           "android": { "audioType": "communication" },
@@ -48,6 +59,7 @@
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.FOREGROUND_SERVICE_MICROPHONE",
         "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACTIVITY_RECOGNITION",
         "android.permission.READ_CALENDAR",
         "android.permission.BLUETOOTH_CONNECT"

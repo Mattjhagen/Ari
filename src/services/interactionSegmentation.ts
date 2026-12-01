@@ -11,6 +11,14 @@ export function distanceMeters(a: Pick<InteractionLocation, 'latitude' | 'longit
   return EARTH_METERS * 2 * Math.atan2(Math.sqrt(chord), Math.sqrt(Math.max(0, 1 - chord)));
 }
 
+function requiredDepartureMeters(anchor: InteractionLocation, location: InteractionLocation) {
+  return Math.max(25, (anchor.accuracyMeters + location.accuracyMeters) * 1.25);
+}
+
+function stationaryRadiusMeters(location: InteractionLocation) {
+  return Math.max(12, location.accuracyMeters);
+}
+
 /** Advisory-only boundary detector. It can request a mic pause, never start a new interaction. */
 export class InteractionSegmentation {
   private voiceSeen = false;
@@ -45,19 +53,27 @@ export class InteractionSegmentation {
       || Math.abs(location.latitude) > 90 || Math.abs(location.longitude) > 180 || location.accuracyMeters < 0 || location.accuracyMeters > 45) return;
     this.anchor ??= location;
     if (!this.previous) { this.previous = location; return; }
-    const movedFromAnchor = distanceMeters(this.anchor, location);
-    const needed = Math.max(25, (this.anchor.accuracyMeters + location.accuracyMeters) * 1.25);
-    if (movedFromAnchor >= needed) {
-      this.movementCandidateAt ??= at;
-      if (at - this.movementCandidateAt >= 5_000 && distanceMeters(this.previous, location) >= 4) {
-        this.movementEvidence = true;
+
+    if (!this.movementEvidence) {
+      const movedFromAnchor = distanceMeters(this.anchor, location);
+      if (movedFromAnchor >= requiredDepartureMeters(this.anchor, location)) {
+        this.movementCandidateAt ??= at;
+        if (at - this.movementCandidateAt >= 5_000) {
+          this.movementEvidence = true;
+          this.movedLocation = location;
+          this.dwellStartedAt = at;
+        }
+      } else {
+        this.movementCandidateAt = undefined;
+      }
+    } else {
+      const reference = this.movedLocation ?? location;
+      const stationary = distanceMeters(reference, location) <= stationaryRadiusMeters(location);
+      if (stationary) this.dwellStartedAt ??= at;
+      else {
         this.movedLocation = location;
         this.dwellStartedAt = undefined;
       }
-    } else if (this.movementEvidence && this.movedLocation) {
-      const stationary = distanceMeters(this.movedLocation, location) <= Math.max(12, location.accuracyMeters);
-      if (stationary) this.dwellStartedAt ??= at;
-      else { this.movedLocation = location; this.dwellStartedAt = undefined; }
     }
     this.previous = location;
   }
@@ -71,5 +87,17 @@ export class InteractionSegmentation {
     this.movementEvidence = false;
     this.movedLocation = undefined;
     this.dwellStartedAt = undefined;
+  }
+
+  reset() {
+    this.voiceSeen = false;
+    this.lastVoiceAt = 0;
+    this.anchor = undefined;
+    this.previous = undefined;
+    this.movementCandidateAt = undefined;
+    this.movementEvidence = false;
+    this.movedLocation = undefined;
+    this.dwellStartedAt = undefined;
+    this.suggested = false;
   }
 }

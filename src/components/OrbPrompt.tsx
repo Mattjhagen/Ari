@@ -28,7 +28,7 @@ export function OrbPrompt({ paused }: { paused: boolean }) {
   const example = <Text style={styles.example}>“{examples[index]}”</Text>;
   return (
     <View style={styles.container}>
-      <Text style={styles.instruction}>Tap the orb to start</Text>
+      <Text style={styles.instruction}>Tap the orb to start a field session</Text>
       <View style={styles.exampleSlot}>
         {animate ? (
           <Animated.View key={index} entering={FadeInUp.duration(300)} exiting={FadeOutUp.duration(200)} style={styles.animatedLine}>

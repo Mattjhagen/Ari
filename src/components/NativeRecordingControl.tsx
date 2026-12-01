@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { useTheme } from '@/preferences/AppearanceContext';
@@ -39,7 +39,11 @@ async function requestVisibleRecordingNotification() {
   if (result !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow Ari notifications to start a visible, background-capable recording.');
 }
 
-export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordingChange, onDurationChange, visible = true }: { accountId: string; onLevel: (level: number) => void; onSaved: () => void; onRecordingChange?: (recording: boolean) => void; onDurationChange?: (durationMs: number) => void; visible?: boolean }) {
+export type NativeRecordingControlHandle = {
+  requestFieldSession: () => void;
+};
+
+export const NativeRecordingControl = forwardRef<NativeRecordingControlHandle, { accountId: string; onLevel: (level: number) => void; onSaved: () => void; onRecordingChange?: (recording: boolean) => void; onDurationChange?: (durationMs: number) => void; visible?: boolean }>(function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordingChange, onDurationChange, visible = true }, ref) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [recording, setRecording] = useState(false);
@@ -75,10 +79,43 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       boundaryPaused.current = true;
       pauseStartedAt.current = Date.now();
       setBoundarySuggestion(suggestion);
-      onRecordingChange?.(false);
       setAudioRoute('Microphone paused · review interaction boundary');
     } catch { /* If pause is unsupported, preserve capture and ask for a manual boundary. */ }
-  }, [onRecordingChange, recorder]);
+  }, [recorder]);
+
+  async function startLocationAssist() {
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== 'granted') return;
+      const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      const first = {
+        latitude: current.coords.latitude,
+        longitude: current.coords.longitude,
+        accuracyMeters: current.coords.accuracy ?? Number.POSITIVE_INFINITY,
+      };
+      if (Number.isFinite(first.accuracyMeters) && first.accuracyMeters <= 45) {
+        lastLocation.current = first;
+        const id = recordingId.current;
+        if (id) void updateRecordingSession(id, accountId, { locationLatitude: first.latitude, locationLongitude: first.longitude, locationAccuracyM: first.accuracyMeters }).catch(() => {});
+      }
+      segmenter.current.observeLocation(first, Date.now());
+      locationSubscription.current?.remove();
+      locationSubscription.current = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.High, distanceInterval: 5, timeInterval: 4_000 },
+        position => {
+          const sample = {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracyMeters: position.coords.accuracy ?? Number.POSITIVE_INFINITY,
+          };
+          if (Number.isFinite(sample.accuracyMeters) && sample.accuracyMeters <= 45) lastLocation.current = sample;
+          segmenter.current.observeLocation(sample, Date.now());
+        },
+      );
+    } catch {
+      // Location is assistive. Recording continues; silence can still prompt a review.
+    }
+  }
 
   const resumeSameInteraction = useCallback(() => {
     if (!recordingRef.current || !boundaryPaused.current || finalizing.current) return;
@@ -235,6 +272,8 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
     });
     return () => {
       sub.remove();
+      locationSubscription.current?.remove();
+      locationSubscription.current = null;
       // useAudioRecorder owns the native shared object and releases it during
       // hook teardown. Calling recorder.stop() here can race that release.
       // Persist the last known file reference; startup recovery will finalize
@@ -277,9 +316,12 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       recordingRef.current = true;
       recorder.record();
       commandGate.current.markRecording();
+      segmenter.current.reset();
+      setBoundarySuggestion(null);
       setRecording(true);
       onRecordingChange?.(true);
       setAudioRoute('Microphone active');
+      if (scope === 'field-consented') void startLocationAssist();
     } catch (cause) {
       commandGate.current.failStart();
       recordingRef.current = false;
@@ -300,28 +342,40 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
     ], { cancelable: true });
   }
 
+  function askToStartFieldSession() {
+    if (recordingRef.current || finalizing.current) return;
+    Alert.alert('Confirm participant consent', 'Confirm that everyone participating has been informed and agreed to this recording, and that your organization permits it. This confirmation is stored with the local recording. Field audio stays encrypted on this device until you separately authorize private upload and AI processing.', [
+      { text: 'Go back', style: 'cancel' },
+      { text: 'I confirm — start', onPress: () => { void start('field-consented', new Date().toISOString()); } },
+    ], { cancelable: true });
+  }
+
   function askToStart() {
     Alert.alert('Choose a recording type', 'Only record after participants have been informed and have agreed, and applicable policy permits recording. Field audio stays encrypted on this device; cloud upload and AI processing are disabled.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Synthetic role-play', onPress: () => { void start('synthetic'); } },
-      { text: 'Consented field conversation', onPress: () => Alert.alert('Confirm participant consent', 'Confirm that everyone participating has been informed and agreed to this recording, and that your organization permits it. This confirmation is stored with the local recording. Ari will not upload or analyze field audio.', [
-        { text: 'Go back', style: 'cancel' },
-        { text: 'I confirm — start', onPress: () => { void start('field-consented', new Date().toISOString()); } },
-      ], { cancelable: true }) },
+      { text: 'Consented field conversation', onPress: askToStartFieldSession },
     ], { cancelable: true });
   }
+
+  useImperativeHandle(ref, () => ({ requestFieldSession: askToStartFieldSession }));
 
   const elapsedMs = recording ? Math.max(recorderState.durationMillis ?? 0, Date.now() - startedAt.current) : 0;
   const seconds = Math.max(0, Math.floor(elapsedMs / 1000));
   const elapsed = `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}`;
   if (!visible && !recording) return null;
   return <View style={[styles.wrap, !visible && styles.floating]}>
-    {recording ? <Pressable accessibilityRole="button" accessibilityLabel="End and save recording" accessibilityHint="Asks for confirmation before the recording ends" onPress={askToStop} style={[styles.button, styles.recording]}>
+    {boundarySuggestion ? <View style={styles.boundaryCard}>
+      <Text accessibilityLiveRegion="polite" style={styles.note}>{boundarySuggestion.reason === 'movement-and-dwell' ? 'Ari paused after you moved, settled, and the conversation went quiet. Continue this interaction or end and save it.' : 'Ari paused after a long quiet stretch. Continue this interaction or end and save it.'}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Continue the same interaction" onPress={resumeSameInteraction} style={styles.button}><Text style={styles.buttonText}>Same interaction — continue</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="End and save this interaction" onPress={askToStop} style={[styles.button, styles.recording, styles.boundaryStop]}><Text style={styles.buttonText}>End and save</Text></Pressable>
+    </View> : recording ? <Pressable accessibilityRole="button" accessibilityLabel="End and save recording" accessibilityHint="Asks for confirmation before the recording ends" onPress={askToStop} style={[styles.button, styles.recording]}>
       <Text style={styles.buttonText}>End recording · {elapsed}</Text>
     </Pressable> : visible ? <Pressable accessibilityRole="button" onPress={askToStart} style={styles.button}><Text style={styles.buttonText}>Start recording</Text></Pressable> : null}
-    <Text accessibilityLiveRegion="polite" style={styles.note}>{recording ? `Recording is visible in the Android notification · ${audioRoute}` : error ?? (visible ? 'Field recordings require participant agreement and stay on this device. Synthetic role-play uploads require separate backend authorization.' : '')}</Text>
+    {boundarySuggestion ? null : <Text accessibilityLiveRegion="polite" style={styles.note}>{recording ? `Recording is visible in the Android notification · ${audioRoute}` : error ?? (visible ? 'Tap the gold orb to start a consented field session. Synthetic role-play remains available from Start recording.' : '')}</Text>}
   </View>;
-}
+});
+NativeRecordingControl.displayName = 'NativeRecordingControl';
 
 function useStyles() { const { colors } = useTheme(); return useMemo(() => StyleSheet.create({
   wrap: { width: '100%', alignItems: 'center', marginTop: 8, zIndex: 10 },
@@ -330,4 +384,6 @@ function useStyles() { const { colors } = useTheme(); return useMemo(() => Style
   recording: { borderColor: '#BA4E4A' },
   buttonText: { color: colors.buttonText, fontWeight: '500', textAlign: 'center' },
   note: { color: colors.muted, marginTop: 6, fontSize: 12, lineHeight: 18, textAlign: 'center', flexShrink: 1, width: '100%', maxWidth: 340 },
+  boundaryCard: { width: '100%', maxWidth: 340, alignItems: 'center', gap: 8 },
+  boundaryStop: { marginTop: 2 },
 }), [colors]); }

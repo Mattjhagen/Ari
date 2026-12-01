@@ -15,7 +15,7 @@ import { todayCardKinds, useAppearance, useTheme } from '@/preferences/Appearanc
 import { TodayCards, todayCardLabels } from '@/components/TodayCards';
 import { AgentSetup } from '@/onboarding/AgentSetup';
 import { loadAgentName, saveAgentName } from '@/onboarding/agentProfile';
-import { NativeRecordingControl } from '@/components/NativeRecordingControl';
+import { NativeRecordingControl, type NativeRecordingControlHandle } from '@/components/NativeRecordingControl';
 import { listRecordingSessions, updateRecordingSession, type RecordingSession } from '@/persistence/database';
 import { VoicePreferencesPanel } from '@/components/VoicePreferencesPanel';
 import { BackendConnectionPanel } from '@/components/BackendConnectionPanel';
@@ -72,8 +72,8 @@ export default function Home() {
   const [privateConversationId, setPrivateConversationId] = useState<string | null>(null);
   const historyScrollOffsets = useRef<Record<HistorySection, number>>({ Conversations: 0, Recordings: 0, Activity: 0 });
   const historyScrollRefs = useRef<Partial<Record<HistorySection, ScrollView | null>>>({});
-  const [preview, setPreview] = useState(false);
   const [activities, setActivities] = useState<Array<{ id: string; type: string; payload: Record<string, unknown>; createdAt: string; syncState: string }>>([]);
+  const recordingControlRef = useRef<NativeRecordingControlHandle>(null);
   const [recordings, setRecordings] = useState<RecordingSession[]>([]);
   const [audioLevel, setAudioLevel] = useState(0);
   const [recordingActive, setRecordingActive] = useState(false);
@@ -245,7 +245,6 @@ export default function Home() {
     let current = true;
     setAgent(undefined);
     setAgentError(false);
-    setPreview(false);
     setHistoryOpen(false);
     setHistorySection(DEFAULT_HISTORY_SECTION);
     setHistorySearchOpen(false);
@@ -307,17 +306,14 @@ export default function Home() {
 
   const isToday = tab === 'Today';
   const visibleSurface = getVisibleSurface(tab, historyOpen);
-  const sessionState = preview ? 'listening' : 'idle';
+  const sessionState = recordingActive ? 'recording' : 'idle';
   const orbSize = responsive.orbDiameter;
   const connectState: ConnectState = connectPresentation({ connected: connectMediaReady, connecting: connectLoading || connectMediaState === 'connecting', receiving: connectMediaState === 'receiving', busy: floorBusy, floorGranted, transportAvailable: connectTransportAvailable, requesting: floorRequesting });
   const connectStateLabel: Record<ConnectState, string> = { disconnected: 'Disconnected', connecting: 'Connecting', ready: 'Ready', requesting: 'Requesting speaking floor', transmitting: 'Transmitting', receiving: 'Receiving', busy: 'Channel busy', reconnecting: 'Reconnecting', muted: 'Muted', unavailable: 'Voice transport unavailable' };
   return <MotionProvider enabled={isToday && !historyOpen}><View style={styles.screen}>
     {isToday && !historyOpen && <GoldParticleBackground sessionState={sessionState} />}
-    <View style={[styles.today, !isToday && styles.todayHidden, { paddingTop: insets.top, paddingBottom: insets.bottom + (preview ? 0 : 112) }]}>
+    <View style={[styles.today, !isToday && styles.todayHidden, { paddingTop: insets.top, paddingBottom: insets.bottom + 112 }]}>
         <View style={[styles.orbTools, { top: insets.top + 8 }]}>
-          {preview && <Pressable accessibilityRole="button" accessibilityLabel="End animation preview" onPress={() => setPreview(false)} style={styles.iconButton}>
-            <Ionicons name="arrow-back" size={24} color={colors.cream} />
-          </Pressable>}
           <Pressable accessibilityRole="button" accessibilityLabel="History" onPress={() => { playback.pause(); setHistorySection(DEFAULT_HISTORY_SECTION); setHistorySearch(''); setHistorySearchOpen(false); setHistoryOpen(true); }} style={styles.iconButton}>
             <Ionicons name="time-outline" size={25} color={colors.goldBright} />
           </Pressable>
@@ -326,7 +322,7 @@ export default function Home() {
           <View {...orbPanResponder.panHandlers} accessible accessibilityLabel={connectMode ? 'Ari Connect orb. Swipe right to return to Ari Intelligence.' : 'Ari Intelligence orb. Swipe left to open Ari Connect.'}>
             {connectMode ? <Pressable accessibilityRole="button" accessibilityLabel="Hold to transmit on the selected Ari Connect channel. Release to stop." delayLongPress={350} onLongPress={() => void startConnectFloor()} onPressOut={() => void stopConnectFloor()}>
               <ParticleOrb state={floorGranted ? 'speaking' : floorRequesting ? 'processing' : 'idle'} palette="connect" size={orbSize} audioLevel={0} />
-            </Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={preview ? 'End animation preview' : 'Tap the orb to start an animation preview'} onPress={() => setPreview(active => !active)}>
+            </Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={recordingActive ? 'Field recording is active. Use End recording to stop.' : 'Tap the orb to start a consented field session'} onPress={() => { if (!recordingActive) recordingControlRef.current?.requestFieldSession(); }}>
               <ParticleOrb state={sessionState} palette="intelligence" size={orbSize} audioLevel={audioLevel} />
             </Pressable>}
           </View>
@@ -343,12 +339,12 @@ export default function Home() {
             <Text style={styles.caption}>{connectDestinations.length ? 'Press and hold the orb to request the floor' : 'No authorized channels are available for this account'}</Text>
           </> : <>
             <Text style={styles.agentName} numberOfLines={1} adjustsFontSizeToFit>{agentName}</Text>
-            <>{preview ? <Text style={styles.orbStatus}>Listening preview · microphone off</Text> : <OrbPrompt paused={historyOpen} />}</>
-            {!preview && <Pressable accessibilityRole="button" accessibilityLabel="Start a private text conversation with Ari" onPress={() => void openNewPrivateConversation()} style={{ marginTop: 10, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.goldMuted, borderRadius: 22 }}><Ionicons name="chatbubble-outline" size={16} color={colors.goldBright} /><Text style={{ color: colors.goldBright, fontSize: 14 }}>Talk with Ari · Private</Text></Pressable>}
-            {profile && <NativeRecordingControl key={`recording-${profile.accountId}`} visible={isToday && !preview && !connectMode} accountId={profile.accountId} onLevel={setAudioLevel} onRecordingChange={setRecordingActive} onDurationChange={setRecordingDurationMs} onSaved={() => { setActivityRevision(n => n + 1); void listRecordingSessions(profile.accountId).then(setRecordings); }} />}
+            <>{recordingActive ? <Text style={styles.orbStatus}>Field session · microphone on</Text> : <OrbPrompt paused={historyOpen} />}</>
+            {!recordingActive && <Pressable accessibilityRole="button" accessibilityLabel="Start a private text conversation with Ari" onPress={() => void openNewPrivateConversation()} style={{ marginTop: 10, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.goldMuted, borderRadius: 22 }}><Ionicons name="chatbubble-outline" size={16} color={colors.goldBright} /><Text style={{ color: colors.goldBright, fontSize: 14 }}>Talk with Ari · Private</Text></Pressable>}
+            {profile && <NativeRecordingControl ref={recordingControlRef} key={`recording-${profile.accountId}`} visible={isToday && !connectMode} accountId={profile.accountId} onLevel={setAudioLevel} onRecordingChange={setRecordingActive} onDurationChange={setRecordingDurationMs} onSaved={() => { setActivityRevision(n => n + 1); void listRecordingSessions(profile.accountId).then(setRecordings); }} />}
           </>}
         </View>
-        {!preview && !connectMode && preferences.todayCards.length > 0 && <TodayCards enabled={preferences.todayCards} dismissed={preferences.dismissedTodayCards} onDismiss={(kind) => { void update({ dismissedTodayCards: [...preferences.dismissedTodayCards, kind] }); }} />}
+        {!connectMode && preferences.todayCards.length > 0 && <TodayCards enabled={preferences.todayCards} dismissed={preferences.dismissedTodayCards} onDismiss={(kind) => { void update({ dismissedTodayCards: [...preferences.dismissedTodayCards, kind] }); }} />}
     </View>
     {!isToday && tab === 'Intel' && <View style={{ flex: 1 }}><View style={[styles.topRow, { marginTop: insets.top + 8, marginHorizontal: 20, marginBottom: 14 }]}><View style={styles.headerIdentity}><Image source={logo} style={styles.headerLogo} /><View style={styles.headerCopy}><Text style={styles.eyebrow}>ARI</Text><Text adjustsFontSizeToFit minimumFontScale={0.78} numberOfLines={1} style={styles.heading}>Ari Intel</Text></View></View><View style={styles.statusPill}><View style={styles.statusDot} /><Text adjustsFontSizeToFit minimumFontScale={0.72} numberOfLines={1} style={styles.statusText}>{offline ? 'Offline ready' : 'Local ready'}</Text></View></View>{profile && <IntelPanel key={`intel-${profile.accountId}`} accountId={profile.accountId} offline={offline} />}</View>}
     {!isToday && tab !== 'Intel' && <ScrollView contentContainerStyle={[styles.content, { paddingHorizontal: responsive.horizontalGutter, paddingBottom: 138 + insets.bottom }]} showsVerticalScrollIndicator={false}>
@@ -362,7 +358,7 @@ export default function Home() {
         {preferences.dismissedTodayCards.length > 0 && <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => { void update({ dismissedTodayCards: [] }); }}><Text style={styles.secondaryButtonText}>Restore dismissed cards</Text></Pressable>}
       </Panel>{profile && <Panel title="Cloud connection"><BackendConnectionPanel accountId={profile.accountId} onConnected={() => setActivityRevision(revision => revision + 1)} /></Panel>}{profile && <Panel title="Personalization · Voice"><VoicePreferencesPanel key={`voice-${activityRevision}`} accountId={profile.accountId} /></Panel>}<Panel title="Privacy and application"><Text style={styles.cardBody}>Consented field recordings are encrypted and kept on this device; they are not uploaded or sent to AI. Synthetic test recordings may sync only when the authenticated backend explicitly authorizes processing. Local originals remain until processing completes. Delete a session here to remove its source audio and any available results.</Text><Text style={styles.cardBody}>Ari Ai · version 0.8.0</Text></Panel></>}
     </ScrollView>}
-    {!preview && <View style={[styles.dock, { bottom: Math.max(insets.bottom, 8), left: Math.max(12, (width - 720) / 2), right: Math.max(12, (width - 720) / 2) }]}>{PRIMARY_TABS.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityLabel={item} accessibilityState={{ selected: tab === item }} onPress={() => selectTab(item)} style={[styles.navItem, tab === item && styles.navItemActive]}><Ionicons name={PRIMARY_TAB_ICONS[item] as keyof typeof Ionicons.glyphMap} size={20} color={tab === item ? colors.goldBright : colors.muted} /><Text numberOfLines={2} style={[styles.navLabel, tab === item && styles.navLabelActive]}>{item}</Text></Pressable>)}</View>}
+    <View style={[styles.dock, { bottom: Math.max(insets.bottom, 8), left: Math.max(12, (width - 720) / 2), right: Math.max(12, (width - 720) / 2) }]}>{PRIMARY_TABS.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityLabel={item} accessibilityState={{ selected: tab === item }} onPress={() => selectTab(item)} style={[styles.navItem, tab === item && styles.navItemActive]}><Ionicons name={PRIMARY_TAB_ICONS[item] as keyof typeof Ionicons.glyphMap} size={20} color={tab === item ? colors.goldBright : colors.muted} /><Text numberOfLines={2} style={[styles.navLabel, tab === item && styles.navLabelActive]}>{item}</Text></Pressable>)}</View>
     {recordingActive && !isToday && <Pressable accessibilityRole="button" accessibilityLabel={`Recording active, ${Math.floor(recordingDurationMs / 60000)} minutes ${Math.floor(recordingDurationMs / 1000) % 60} seconds. Return to Today to end recording.`} onPress={() => selectTab('Today')} style={[styles.recordingBanner, { bottom: Math.max(insets.bottom, 8) + 66 }]}><View style={styles.recordingDot} /><Text numberOfLines={1} style={styles.recordingBannerText}>Recording · {Math.floor(recordingDurationMs / 60000)}:{String(Math.floor(recordingDurationMs / 1000) % 60).padStart(2, '0')}</Text><Text style={styles.recordingBannerAction}>Today</Text></Pressable>}
     <Modal visible={visibleSurface === 'History'} animationType="slide" onRequestClose={() => setHistoryOpen(false)}>
       <View style={[styles.history, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>

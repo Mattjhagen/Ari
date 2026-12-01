@@ -141,7 +141,10 @@ test('authorized validated article imagery is cached in private storage, attribu
     assert.equal(article.imageCacheAllowed, true);
     assert.equal(article.imageAttribution, 'Fixture Photographer');
     assert.equal(article.imageValidationStatus, 'validated');
+    assert.equal(article.imageProvenance, 'rss-media-content');
+    assert.equal(article.imageContext, 'publisher-editorial');
     assert.equal(article.visualType, 'editorial-image');
+    assert.notEqual(article.imageProvenance, 'licensed-library');
     const fallback = await service.detail('image-account', 'f'.repeat(64));
     assert.equal(fallback, null);
   } finally { await rm(directory, { recursive: true, force: true }); }
@@ -168,8 +171,12 @@ test('Intel API presents distinct rights-documented topic photography for articl
       assert.ok(article.imageAttribution);
       assert.ok(article.imageLicense);
       assert.match(article.imageRightsUrl, /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/);
+      assert.equal(article.imageProvenance, 'licensed-library');
+      assert.equal(article.imageRights, 'public-domain');
       assert.equal(article.imageContext, 'illustrative-topic');
       assert.equal(article.visualType, 'licensed-topic-photography');
+      assert.notEqual(article.visualType, 'editorial-image');
+      assert.notEqual(article.visualType, 'category-artwork');
     }
     assert.equal(resolveLicensedTopicImage({ title: 'Fiber broadband' }).imageCacheId, 'wikimedia-fiber-optical-cable-cc0-v1');
     assert.equal(curatedLicensedImages().length, 5);
