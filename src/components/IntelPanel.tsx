@@ -204,8 +204,9 @@ function IntelImage({ article, style }: { article: IntelArticle; style: StylePro
   const permitted = article.imageValidationStatus === 'validated' && article.imagePermissionStatus === 'verified'
     && Boolean(imageUrl && /^https:\/\//i.test(imageUrl)
     && (imageRights === 'publisher-permitted' || imageRights === 'public-domain' || imageRights === 'licensed'));
-  const cacheKey = imageCacheAllowed === true && /^[a-f0-9]{64}$/.test(article.imageChecksum ?? '')
-    ? `ari-intel-${article.imageChecksum}` : undefined;
+  const stableId = article.imageChecksum ?? article.imageCacheId;
+  const cacheKey = imageCacheAllowed === true && stableId && /^[A-Za-z0-9_-]{1,128}$/.test(stableId)
+    ? `ari-intel-${stableId}` : undefined;
   const showingPublisherImage = permitted && loaded && !failed;
   useEffect(() => { setFailed(false); setLoaded(false); }, [imageUrl, permitted, imageCacheAllowed]);
   return <View style={[style, { overflow: 'hidden', backgroundColor: colors.panelRaised }]}>
@@ -217,7 +218,7 @@ function IntelImage({ article, style }: { article: IntelArticle; style: StylePro
     </View>}
     {permitted && !failed && <CachedImage source={{ uri: imageUrl, cacheKey }} recyclingKey={cacheKey ?? imageUrl} cachePolicy={imageCacheAllowed === true ? 'memory-disk' : 'none'} contentFit="cover" accessibilityLabel={article.imageAlt ?? `${article.publisher}: ${article.title}`} accessible={showingPublisherImage} style={[StyleSheet.absoluteFill, { opacity: loaded ? 1 : 0 }]} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
     {showingPublisherImage && article.imageAttribution && <View style={{ position: 'absolute', top: 0, right: 0, maxWidth: '100%', padding: 4, backgroundColor: '#000a' }}>
-      <Text numberOfLines={1} style={{ color: '#fff', fontSize: 9 }}>{article.imageAttribution}</Text>
+      <Text numberOfLines={1} style={{ color: '#fff', fontSize: 9 }}>{article.imageContext === 'illustrative-topic' ? 'Illustrative topic photo · ' : ''}{article.imageAttribution}{article.imageLicense ? ` · ${article.imageLicense}` : ''}</Text>
     </View>}
   </View>;
 }

@@ -18,7 +18,7 @@ export type RemoteRecording = {
 export type IntelCategory = 'for-you' | 'industry' | 'technology' | 'sales' | 'local' | 'business' | 'personal';
 export type IntelArticle = {
   id: string; title: string; publisher: string; canonicalUrl: string; publishedAt: string; retrievedAt: string;
-  imageUrl?: string; imageAlt?: string; imageAttribution?: string; imageProvenance?: 'rss-media-thumbnail' | 'rss-media-content' | 'rss-image-enclosure' | 'rss-embedded-image' | 'open-graph' | 'twitter-card' | 'json-ld-article-image'; imageRights?: 'publisher-permitted' | 'public-domain' | 'licensed' | 'disabled'; imageRightsUrl?: string; imageWidth?: number; imageHeight?: number; imageContentType?: string; imageValidationStatus?: 'feed-metadata-only' | 'validated'; imagePermissionStatus?: string; imageChecksum?: string; imageCacheAllowed?: boolean; description: string; topics: string[]; categories: IntelCategory[]; sourceId: string;
+  imageUrl?: string; imageAlt?: string; imageAttribution?: string; imageProvenance?: 'rss-media-thumbnail' | 'rss-media-content' | 'rss-image-enclosure' | 'rss-embedded-image' | 'open-graph' | 'twitter-card' | 'json-ld-article-image'; imageRights?: 'publisher-permitted' | 'public-domain' | 'licensed' | 'disabled'; imageRightsUrl?: string; imageWidth?: number; imageHeight?: number; imageContentType?: string; imageValidationStatus?: 'feed-metadata-only' | 'validated'; imagePermissionStatus?: string; imageChecksum?: string; imageCacheId?: string; imageContext?: 'publisher-editorial' | 'illustrative-topic'; imageLicense?: string; imageCacheAllowed?: boolean; description: string; topics: string[]; categories: IntelCategory[]; sourceId: string;
   score?: number; relevanceReason?: string; matchedTopics?: string[]; saved?: boolean; feedback?: string | null;
   summary?: null; summaryState?: 'unavailable'; sourceExcerpt?: string | null;
 };
@@ -195,6 +195,22 @@ async function authenticatedRequest(accountId: string, path: string, init: Reque
   return response;
 }
 
+export async function getRecordingAuthorization(accountId: string) {
+  const response = await authenticatedRequest(accountId, '/v1/session');
+  if (!response.ok) throw new AriRequestError(response.status, 'Recording authorization unavailable');
+  const body = await response.json() as { accountId: string; recordingAuthorization?: { fieldCapture?: boolean; fieldUpload?: boolean; fieldProcessing?: boolean; retentionDays?: number } };
+  if (body.accountId !== accountId) throw new Error('The recording authorization belongs to a different account.');
+  return body.recordingAuthorization;
+}
+
+export async function requestFieldProcessing(accountId: string, recordingId: string) {
+  const response = await authenticatedRequest(accountId, `/v1/recordings/${encodeURIComponent(recordingId)}/process`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ consentVersion: 'field-ai-processing-consent-v1', consentAcknowledgedAt: new Date().toISOString() }),
+  });
+  if (!response.ok) throw new AriRequestError(response.status, 'Field processing could not be authorized');
+}
+
 export async function validateBackendSession(accountId: string) {
   const response = await authenticatedRequest(accountId, '/v1/session');
   if (!response.ok) throw new Error(`Ari backend connection failed (${response.status}).`);
@@ -225,13 +241,27 @@ export async function uploadRecording(session: RecordingSession, expectedChecksu
   ]);
   if (!base || !token) throw new Error('Connect an authenticated Ari backend in Settings.');
   if (currentChecksum !== expectedChecksum) throw new Error('Local recording checksum changed before upload.');
-  const metadata = encodeURIComponent(JSON.stringify({ createdAt: session.createdAt, durationMs: session.durationMs }));
+  const fieldUpload = session.audioScope === 'field-consented';
+  if (fieldUpload && (!session.consentAcknowledgedAt || !session.fieldUploadConsentAt)) throw new Error('Field upload requires recording consent and separate private-upload consent.');
+  let uploadGrant: string | undefined;
+  if (fieldUpload) {
+    const file = await FileSystem.getInfoAsync(session.localUri);
+    if (!file.exists || !file.size) throw new Error('The finalized recording size could not be verified.');
+    if (!session.fieldSessionId) throw new Error('The field session identifier is missing; recording remains on this device.');
+    const response = await authenticatedRequest(session.accountId, '/v1/recordings/upload-grants', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ recordingId: session.id, fieldSessionId: session.fieldSessionId, checksum: currentChecksum, bytes: file.size, mimeType: 'audio/mp4', durationMs: session.durationMs, createdAt: session.createdAt, consentVersion: 'field-recording-consent-v1', consentAcknowledgedAt: session.consentAcknowledgedAt, uploadConsentVersion: 'field-cloud-upload-consent-v1', uploadConsentAcknowledgedAt: session.fieldUploadConsentAt }) });
+    if (!response.ok) throw new RecordingUploadError('Private upload authorization is unavailable. The encrypted original remains on this device.', response.status);
+    const grant = await response.json() as { grant?: string };
+    if (!grant.grant) throw new Error('The backend returned no field upload grant.');
+    uploadGrant = grant.grant;
+  }
+  const metadata = encodeURIComponent(JSON.stringify({ createdAt: session.createdAt, durationMs: session.durationMs, ...(fieldUpload ? { fieldSessionId: session.fieldSessionId, consentVersion: 'field-recording-consent-v1', consentAcknowledgedAt: session.consentAcknowledgedAt, uploadConsentVersion: 'field-cloud-upload-consent-v1', uploadConsentAcknowledgedAt: session.fieldUploadConsentAt } : {}) }));
   const result = await FileSystem.uploadAsync(`${base}/v1/recordings`, session.localUri, {
     httpMethod: 'POST', uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
     headers: {
       authorization: `Bearer ${token}`, 'content-type': 'audio/mp4', 'x-recording-id': session.id,
       'x-content-sha256': currentChecksum, 'x-recording-metadata': metadata,
-      'x-ari-audio-scope': session.audioScope === 'synthetic' ? 'synthetic' : 'unverified',
+      'x-ari-audio-scope': session.audioScope === 'synthetic' ? 'synthetic' : fieldUpload ? 'field-consented' : 'unverified',
+      ...(uploadGrant ? { 'x-ari-upload-grant': uploadGrant } : {}),
       'x-voice-id': session.voiceId ?? 'SAz9YHcvj6GT2YYXdXww', 'x-voice-speed': String(session.voiceSpeed ?? 1),
     },
   });

@@ -1,3 +1,5 @@
+import { observeInteractionBoundary, type InteractionBoundary } from '@/audio/interactionBoundary';
+import { getRecordingAuthorization } from '@/services/ariApi';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
@@ -45,6 +47,9 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   const [audioRoute, setAudioRoute] = useState('Checking microphone');
   const audioRouteRef = useRef(audioRoute);
   const currentUri = useRef<string | undefined>(undefined);
+  const fieldCapture = useRef(false);
+  const boundary = useRef<InteractionBoundary | undefined>(undefined);
+  const [suggestEnd, setSuggestEnd] = useState(false);
   const recordingId = useRef<string | null>(null);
   const recordingRef = useRef(false);
   const observedRecording = useRef(false);
@@ -60,6 +65,18 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
     const db = recording && !paused ? recorderState.metering ?? -160 : -160;
     onLevel(Math.max(0, Math.min(1, (db + 60) / 60)));
   }, [recorderState.metering, onLevel, paused, recording]);
+
+  useEffect(() => {
+    if (!recording || paused || !fieldCapture.current || AppState.currentState !== 'active') {
+      boundary.current = undefined;
+      setSuggestEnd(false);
+      return;
+    }
+    if (typeof recorderState.metering !== 'number') return;
+    const sample = observeInteractionBoundary(boundary.current, Date.now(), recorderState.metering);
+    boundary.current = sample.boundary;
+    setSuggestEnd(sample.suggestEnd);
+  }, [paused, recording, recorderState.metering, recorderState.durationMillis]);
 
   const elapsedMs = recording ? recorderState.durationMillis ?? 0 : 0;
   useEffect(() => { onDurationChange?.(elapsedMs); }, [onDurationChange, elapsedMs]);
@@ -89,8 +106,8 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       const voice = await loadVoicePreference(accountId);
       await updateRecordingSession(id, accountId, {
         endedAt: new Date(now).toISOString(), durationMs, localUri: uri ?? sourceUri,
-        uploadState: encryptionFailed ? 'finalize_error' : 'pending',
-        processingState: interrupted || encryptionFailed ? 'interrupted' : 'queued',
+        uploadState: encryptionFailed ? 'finalize_error' : fieldCapture.current ? 'local_only' : 'pending',
+        processingState: interrupted || encryptionFailed ? 'interrupted' : fieldCapture.current ? 'saved_local' : 'queued',
         lastError: encryptionFailed ? 'Audio is still in app storage. Ari will retry encryption on next launch.' : note,
         voiceId: voice.voiceId, voiceSpeed: voice.speed, audioRoute,
       });
@@ -196,11 +213,15 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
     };
   }, [accountId, recorder]);
 
-  async function start() {
+  async function start(consentAt?: string) {
     if (recordingRef.current || finalizing.current || !commandGate.current.beginStart()) return;
     setError(null);
     let acquiredId: string | undefined;
     try {
+      if (consentAt && (await getRecordingAuthorization(accountId))?.fieldCapture !== true) {
+        throw new Error('Field capture is unavailable for this account. No audio was recorded.');
+      }
+      fieldCapture.current = Boolean(consentAt);
       const queuedSessions = await listRecordingSessions(accountId);
       await assertLocalQueueCapacity(queuedSessions.map(session => session.localUri));
       const permission = await requestRecordingPermissionsAsync();
@@ -213,7 +234,7 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       await setAudioModeAsync({ allowsRecording: true, allowsBackgroundRecording: true, shouldPlayInBackground: true, playsInSilentMode: true, interruptionMode: 'doNotMix' });
       await recorder.prepareToRecordAsync({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true, android: { ...RecordingPresets.HIGH_QUALITY.android, maxFileSize: MAX_RECORDING_FILE_BYTES } });
       const startTime = Date.now();
-      await saveRecordingSession({ id, accountId, fieldSessionId, createdAt: new Date(startTime).toISOString(), durationMs: 0, localUri: recorder.uri ?? undefined, uploadState: 'recording', processingState: 'recording', attempts: 0, audioScope: 'synthetic', audioRoute: undefined });
+      await saveRecordingSession({ id, accountId, fieldSessionId, createdAt: new Date(startTime).toISOString(), durationMs: 0, localUri: recorder.uri ?? undefined, uploadState: 'recording', processingState: 'recording', attempts: 0, audioScope: consentAt ? 'field-consented' : 'synthetic', consentAcknowledgedAt: consentAt, audioRoute: undefined });
       recordingId.current = id;
       recordingRef.current = true;
       recorder.record();
@@ -239,16 +260,17 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   }
 
   function askToStop() {
-    Alert.alert('End this recording?', 'Ari will finalize and encrypt the audio. It will remain local until an explicitly authorized synthetic upload is available.', [
+    Alert.alert('End this recording?', 'Ari will finalize and encrypt the audio. Field uploads require separate consent.', [
       { text: 'Keep recording', style: 'cancel' },
       { text: 'End and save', style: 'destructive', onPress: () => { void stopRef.current(false, undefined, 'confirmed-user'); } },
     ], { cancelable: true });
   }
 
   function askToStart() {
-    Alert.alert('Synthetic recording only', 'Record a role-play or other synthetic test conversation. Customer conversations are not enabled for cloud processing.', [
+    Alert.alert('Field session', 'Start an interaction only after everyone has agreed to be recorded and your organization permits it.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Start synthetic recording', onPress: () => { void start(); } },
+      { text: 'Synthetic role-play', onPress: () => { void start(); } },
+      { text: 'Confirm consent and start', onPress: () => { void start(new Date().toISOString()); } },
     ]);
   }
 
@@ -283,11 +305,12 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   return <View style={[styles.wrap, !visible && styles.floating]}>
     {recording ? <Pressable accessibilityRole="button" accessibilityLabel="End and save recording" accessibilityHint="Asks for confirmation before the recording ends" onPress={askToStop} style={[styles.button, styles.recording]}>
       <Text style={styles.buttonText}>End recording · {elapsed}</Text>
-    </Pressable> : visible ? <Pressable accessibilityRole="button" onPress={askToStart} style={styles.button}><Text style={styles.buttonText}>Start synthetic recording</Text></Pressable> : null}
+    </Pressable> : visible ? <Pressable accessibilityRole="button" onPress={askToStart} style={styles.button}><Text style={styles.buttonText}>Start field interaction</Text></Pressable> : null}
     {recording && Platform.OS === 'ios' && <Pressable accessibilityRole="button" onPress={togglePause} style={styles.button}>
       <Text style={styles.buttonText}>{paused ? 'Resume recording' : 'Pause recording'}</Text>
     </Pressable>}
-    <Text accessibilityLiveRegion="polite" style={styles.note}>{error ?? (recording ? paused ? 'Recording paused' : Platform.OS === 'android' ? `Recording is visible in the Android notification · ${audioRoute}` : `Recording · ${audioRoute}` : visible ? 'Synthetic test recordings only\nCustomer recording and processing are disabled' : '')}</Text>
+    {suggestEnd && <Text style={styles.note}>A quiet interval may mark the end of this interaction. End and save when ready.</Text>}
+    <Text accessibilityLiveRegion="polite" style={styles.note}>{error ?? (recording ? paused ? 'Recording paused' : Platform.OS === 'android' ? `Recording is visible in the Android notification · ${audioRoute}` : `Recording · ${audioRoute}` : visible ? 'Field capture requires account access and participant consent' : '')}</Text>
   </View>;
 }
 

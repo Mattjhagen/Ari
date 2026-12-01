@@ -39,14 +39,15 @@ export async function recoverInterruptedRecordings(accountId: string) {
   }
 }
 
-export async function drainRecordingQueue(accountId: string, onChange?: () => void) {
-  if (activeAccounts.has(accountId)) return;
-  activeAccounts.add(accountId);
+export async function drainRecordingQueue(accountId: string, onChange?: () => void, explicitRecordingId?: string) {
+  const queueKey = JSON.stringify([accountId, explicitRecordingId]);
+  if (activeAccounts.has(queueKey)) return;
+  activeAccounts.add(queueKey);
   try {
     if (!await hasBackendCredentials(accountId)) return;
     const network = await NetInfo.fetch();
     if (network.isConnected === false || network.isInternetReachable === false) return;
-    const pending = await listRetryableRecordingSessions(accountId);
+    const pending = await listRetryableRecordingSessions(accountId, explicitRecordingId);
     for (const session of pending) {
       const keepDraining = await recordingLock.run(`${accountId}:${session.id}`, async () => {
         let attempts = session.attempts;
@@ -75,7 +76,7 @@ export async function drainRecordingQueue(accountId: string, onChange?: () => vo
       if (keepDraining === false) break;
       onChange?.();
     }
-  } finally { activeAccounts.delete(accountId); }
+  } finally { activeAccounts.delete(queueKey); }
 }
 
 function mergeJob(current: RecordingSession, remote: Awaited<ReturnType<typeof getRemoteRecording>>): Partial<RecordingSession> {
