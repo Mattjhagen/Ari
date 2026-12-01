@@ -134,11 +134,14 @@ export function IntelPanel({ accountId, offline }: { accountId: string; offline:
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
       {loading && !articles.length ? <View style={styles.loading}><ActivityIndicator color={colors.gold} /><Text style={styles.muted}>Loading retrieved Intel…</Text></View> : shown.length === 0 ? <View style={styles.empty}><Ionicons name="newspaper-outline" size={34} color={colors.purple} /><Text style={styles.emptyTitle}>{loading ? 'Checking your feed' : category === 'local' ? 'Local sources are not configured' : `No ${categories.find(item => item.id === category)?.label.toLowerCase()} stories yet`}</Text><Text style={styles.emptyCopy}>{sources.length ? 'The configured feeds have no matching recent stories. Refresh to check publishers again.' : 'Ari will show articles only after it can retrieve them from a configured public source.'}</Text><Pressable disabled={refreshing} onPress={() => void refreshSources()} style={styles.outlineButton}><Text style={styles.outlineButtonText}>{refreshing ? 'Refreshing…' : 'Refresh sources'}</Text></Pressable></View> : <>
         {lead && <Pressable accessibilityRole="button" accessibilityLabel={`Open story: ${lead.title}`} onPress={() => void openStory(lead)} style={styles.lead}>
-          {lead.imageUrl ? <View style={[styles.leadImageStage, { height: Math.min(286, Math.max(190, width * 0.58)) }]}><IntelImage uri={lead.imageUrl} rights={lead.imageRights} alt={`${lead.publisher}: ${lead.title}`} category={lead.categories[0]} style={styles.leadImage} /><View style={styles.imageShade}><Text style={styles.leadKicker}>{lead.categories[0]?.toUpperCase() ?? 'NEWS'}</Text><Text numberOfLines={3} style={styles.leadImageTitle}>{lead.title}</Text>{lead.imageAttribution ? <Text numberOfLines={1} style={styles.imageCredit}>Image: {lead.imageAttribution}</Text> : null}</View></View> : <View style={[styles.leadFallback, { minHeight: Math.min(286, Math.max(190, width * 0.58)) }]}><FallbackArtwork category={lead.categories[0]} label="Illustrative category artwork · not article photography" style={StyleSheet.absoluteFill} /><View style={styles.imageShade}><Text style={styles.leadKicker}>{lead.categories[0]?.toUpperCase() ?? 'NEWS'}</Text><Text numberOfLines={3} style={styles.leadImageTitle}>{lead.title}</Text></View></View>}
+          <View style={[styles.leadImageStage, { height: Math.min(286, Math.max(190, width * 0.58)) }]}>
+            <IntelImage key={lead.id} article={lead} style={styles.leadImage} />
+            <View style={styles.imageShade}><Text style={styles.leadKicker}>{lead.categories[0]?.toUpperCase() ?? 'NEWS'}</Text><Text numberOfLines={3} style={styles.leadImageTitle}>{lead.title}</Text></View>
+          </View>
           <View style={styles.leadMeta}><Text style={styles.publisher}>{lead.publisher} · {dateLabel(lead.publishedAt)}</Text><Text numberOfLines={3} style={styles.leadDescription}>{lead.description || 'Open the publisher’s report for the full story.'}</Text><Text style={styles.reason}>{lead.relevanceReason}</Text></View>
         </Pressable>}
         {rest.map(article => <Pressable key={article.id} accessibilityRole="button" onPress={() => void openStory(article)} style={styles.storyRow}>
-          {article.imageUrl ? <IntelImage uri={article.imageUrl} rights={article.imageRights} alt={article.imageAlt ?? `${article.publisher}: ${article.title}`} category={article.categories[0]} style={styles.thumb} /> : <FallbackArtwork category={article.categories[0]} label={`${article.categories[0] ?? 'News'} category illustration, not article photography`} style={styles.thumbFallback} />}
+          <IntelImage article={article} style={styles.thumb} />
           <View style={styles.storyCopy}><Text style={styles.storyCategory}>{article.categories[0]?.toUpperCase() ?? 'REPORTING'}</Text><Text numberOfLines={3} style={styles.storyTitle}>{article.title}</Text><Text style={styles.publisher}>{article.publisher} · {dateLabel(article.publishedAt)}</Text><Text numberOfLines={1} style={styles.reason}>{article.relevanceReason}</Text></View>
         </Pressable>)}
       </>}
@@ -150,11 +153,10 @@ export function IntelPanel({ accountId, offline }: { accountId: string; offline:
       <View style={[styles.detailPage, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.detailHeader}><Pressable accessibilityRole="button" accessibilityLabel="Back to Intel" onPress={() => setSelected(null)} style={styles.back}><Ionicons name="arrow-back" size={23} color={colors.gold} /></Pressable><Text style={styles.detailHeaderTitle}>Story</Text><View style={{ width: 40 }} /></View>
         {selected && <ScrollView contentContainerStyle={styles.detailContent} showsVerticalScrollIndicator={false}>
-          {selected.imageUrl ? <IntelImage uri={selected.imageUrl} rights={selected.imageRights} alt={selected.imageAlt ?? `${selected.publisher}: ${selected.title}`} category={selected.categories[0]} style={[styles.detailImage, { height: Math.min(330, Math.max(210, (width - 40) * 0.62)) }]} /> : <FallbackArtwork category={selected.categories[0]} label={`${selected.categories[0] ?? 'News'} category illustration, not article photography`} style={[styles.detailImage, styles.detailImageFallback, { height: Math.min(330, Math.max(210, (width - 40) * 0.62)) }]} />}
+          <IntelImage key={selected.id} article={selected} style={[styles.detailImage, { height: Math.min(330, Math.max(210, (width - 40) * 0.62)) }]} />
           <Text style={styles.storyCategory}>{selected.categories[0]?.toUpperCase() ?? 'REPORTING'}</Text>
           <Text accessibilityRole="header" style={styles.detailTitle}>{selected.title}</Text>
           <Text style={styles.publisher}>{selected.publisher} · {dateLabel(selected.publishedAt)}</Text>
-          {selected.imageAttribution ? <Text style={styles.imageCreditDetail}>Image credit: {selected.imageAttribution}</Text> : null}
           <Text style={styles.reason}>{selected.relevanceReason}</Text>
           {selected.sourceExcerpt ? <><Text style={styles.sectionLabel}>Publisher description</Text><Text style={styles.detailDescription}>{selected.sourceExcerpt}</Text></> : null}
           <View style={styles.truthBox}><Text style={styles.truthTitle}>Ari analysis</Text><Text style={styles.detailDescription}>AI summary and story-specific answers are unavailable. The text above is the publisher’s own description; Ari has not generated an analysis.</Text></View>
@@ -192,25 +194,30 @@ const categoryIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
   business: 'briefcase-outline', local: 'location-outline', personal: 'sparkles-outline', 'for-you': 'compass-outline',
 };
 
-function FallbackArtwork({ category, label, style }: { category?: string; label: string; style: StyleProp<ViewStyle> }) {
+function IntelImage({ article, style }: { article: IntelArticle; style: StyleProp<ViewStyle> }) {
   const { colors } = useTheme();
+  const { imageUrl, imageRights, imageCacheAllowed } = article;
+  const category = article.categories[0];
   const icon = categoryIcons[category?.toLowerCase() ?? ''] ?? 'newspaper-outline';
-  return <View accessible accessibilityRole="image" accessibilityLabel={label} style={[style, { overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panelRaised }]}>
-    <View pointerEvents="none" style={{ position: 'absolute', width: 150, height: 150, borderRadius: 75, borderWidth: 1, borderColor: colors.goldBorder, opacity: 0.55 }} />
-    <View pointerEvents="none" style={{ position: 'absolute', width: 104, height: 104, borderRadius: 52, borderWidth: 1, borderColor: colors.purple, opacity: 0.45 }} />
-    <Ionicons name={icon} size={34} color={colors.purple} />
-    <Text numberOfLines={2} style={{ color: colors.textSecondary, fontSize: 10, lineHeight: 14, textAlign: 'center', marginTop: 8, paddingHorizontal: 8 }}>Illustrative category artwork</Text>
-  </View>;
-}
-
-function IntelImage({ uri, rights, alt, category, style }: { uri: string; rights?: IntelArticle['imageRights']; alt: string; category?: string; style: StyleProp<ViewStyle> }) {
-  const { colors } = useTheme();
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => { setFailed(false); setLoaded(false); }, [uri]);
-  return <View style={[style, { overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panelRaised }]}>
-    {!failed && <CachedImage source={{ uri }} cachePolicy={rights && rights !== 'disabled' ? 'disk' : 'none'} contentFit="cover" transition={180} accessibilityLabel={alt} style={StyleSheet.absoluteFill} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
-    {!loaded && !failed && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panelRaised }]}><ActivityIndicator size="small" color={colors.gold} /></View>}
-    {(failed || !uri) && <FallbackArtwork category={category} label={`${category ?? 'News'} category illustration, not article photography`} style={StyleSheet.absoluteFill} />}
+  const permitted = article.imageValidationStatus === 'validated' && article.imagePermissionStatus === 'verified'
+    && Boolean(imageUrl && /^https:\/\//i.test(imageUrl)
+    && (imageRights === 'publisher-permitted' || imageRights === 'public-domain' || imageRights === 'licensed'));
+  const cacheKey = imageCacheAllowed === true && /^[a-f0-9]{64}$/.test(article.imageChecksum ?? '')
+    ? `ari-intel-${article.imageChecksum}` : undefined;
+  const showingPublisherImage = permitted && loaded && !failed;
+  useEffect(() => { setFailed(false); setLoaded(false); }, [imageUrl, permitted, imageCacheAllowed]);
+  return <View style={[style, { overflow: 'hidden', backgroundColor: colors.panelRaised }]}>
+    {!showingPublisherImage && <View accessible accessibilityRole="image" accessibilityLabel={`${category ?? 'News'} category illustration`} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+      <CachedImage source={require('../../assets/branding/ari-ai/adaptive-foreground.png')} contentFit="cover" style={[StyleSheet.absoluteFill, { opacity: 0.28 }]} />
+      <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.panel, borderWidth: 1, borderColor: colors.goldBorder }}>
+        <Ionicons name={icon} size={23} color={colors.gold} />
+      </View>
+    </View>}
+    {permitted && !failed && <CachedImage source={{ uri: imageUrl, cacheKey }} recyclingKey={cacheKey ?? imageUrl} cachePolicy={imageCacheAllowed === true ? 'memory-disk' : 'none'} contentFit="cover" accessibilityLabel={article.imageAlt ?? `${article.publisher}: ${article.title}`} accessible={showingPublisherImage} style={[StyleSheet.absoluteFill, { opacity: loaded ? 1 : 0 }]} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
+    {showingPublisherImage && article.imageAttribution && <View style={{ position: 'absolute', top: 0, right: 0, maxWidth: '100%', padding: 4, backgroundColor: '#000a' }}>
+      <Text numberOfLines={1} style={{ color: '#fff', fontSize: 9 }}>{article.imageAttribution}</Text>
+    </View>}
   </View>;
 }

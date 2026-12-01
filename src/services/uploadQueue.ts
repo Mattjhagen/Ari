@@ -18,14 +18,15 @@ export async function recoverInterruptedRecordings(accountId: string) {
     if (audioSessionController.isActiveSession(session.id)) continue;
     try {
       const completedCiphertext = await encryptedRecordingUri(session.id);
+      const endedAt = session.endedAt ?? new Date().toISOString();
       const uploadState = session.audioScope === 'field-consented' ? 'local_only' : 'pending';
       if (completedCiphertext) {
-        await updateRecordingSession(session.id, accountId, { localUri: completedCiphertext, uploadState, processingState: 'interrupted', lastError: 'Ari recovered the encrypted recording after an interruption.' });
+        await updateRecordingSession(session.id, accountId, { localUri: completedCiphertext, endedAt, uploadState, processingState: 'interrupted', lastError: 'Ari recovered the encrypted recording after an interruption.' });
         continue;
       }
       if (session.localUri && !session.localUri.endsWith('.ari')) {
         const encrypted = await storeEncryptedRecording(session.localUri, accountId, session.id);
-        await updateRecordingSession(session.id, accountId, { localUri: encrypted, uploadState, processingState: 'interrupted', lastError: 'Ari recovered and encrypted the recording after an interruption.' });
+        await updateRecordingSession(session.id, accountId, { localUri: encrypted, endedAt, uploadState, processingState: 'interrupted', lastError: 'Ari recovered and encrypted the recording after an interruption.' });
         continue;
       }
       await updateRecordingSession(session.id, accountId, { uploadState: 'recording_recovery_error', processingState: 'interrupted', lastError: 'The interrupted audio file was not recoverable. Session details were retained; no upload was attempted.' });
@@ -62,8 +63,9 @@ export async function drainRecordingQueue(accountId: string, onChange?: () => vo
         } catch (cause) {
           const message = cause instanceof Error ? cause.message : 'Upload failed.';
           const failure = cause instanceof RecordingUploadError ? cause : undefined;
-          const nextRetryAt = new Date(Math.max(Date.now() + retryDelayMs(Math.max(1, attempts)), failure?.retryAt ?? 0)).toISOString();
-          await updateRecordingSession(session.id, accountId, { uploadState: failure?.status === 401 ? 'authentication_required' : 'upload_retryable', attempts, nextRetryAt, lastError: message });
+          const authorizationDenied = failure?.status === 403;
+          const nextRetryAt = authorizationDenied ? undefined : new Date(Math.max(Date.now() + retryDelayMs(Math.max(1, attempts)), failure?.retryAt ?? 0)).toISOString();
+          await updateRecordingSession(session.id, accountId, { uploadState: authorizationDenied ? 'authorization_blocked' : failure?.status === 401 ? 'authentication_required' : 'upload_retryable', attempts, nextRetryAt, lastError: authorizationDenied ? 'Upload authorization was denied. The original remains on this device. Retry from Recording options after access is restored.' : message });
           if (failure?.status === 401 || failure?.status === 429) {
             onChange?.();
             return false;
@@ -102,8 +104,10 @@ export async function refreshRecordingStatuses(accountId: string, onChange?: () 
   const remoteSessions = sessions.filter(session => session.jobId && !['complete', 'expired', 'deleted'].includes(session.processingState));
   for (const session of remoteSessions) {
     try {
-      const remote = await getRemoteRecording(accountId, session.jobId!);
-      await updateRecordingSession(session.id, accountId, mergeJob(session, remote));
+      await recordingLock.run(`${accountId}:${session.id}`, async () => {
+        const remote = await getRemoteRecording(accountId, session.jobId!);
+        await updateRecordingSession(session.id, accountId, mergeJob(session, remote));
+      });
       onChange?.();
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Could not refresh status.';
@@ -123,7 +127,7 @@ export async function removeRecording(session: RecordingSession) {
 export async function retryProcessing(session: RecordingSession) {
   await recordingLock.run(`${session.accountId}:${session.id}`, async () => {
     if (!session.jobId) throw new Error('The recording has not reached the backend yet.');
-    await retryRemoteRecording(session.accountId, session.jobId);
-    await updateRecordingSession(session.id, session.accountId, { processingState: 'queued', lastError: undefined });
+    const remote = await retryRemoteRecording(session.accountId, session.jobId);
+    await updateRecordingSession(session.id, session.accountId, mergeJob(session, remote));
   });
 }

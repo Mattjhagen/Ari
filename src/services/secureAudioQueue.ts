@@ -46,12 +46,14 @@ export async function storeEncryptedRecording(sourceUri: string, accountId: stri
   }
 }
 
-export async function decryptRecordingToCache(uri: string, accountId: string, recordingId: string) {
+export async function decryptRecordingToCache(uri: string, accountId: string, recordingId: string, purpose: 'upload' | 'playback' = 'upload') {
   if (!uri.endsWith('.ari')) return { uri, temporary: false };
   const key = await loadKey(accountId);
-  const encrypted = await readBytes(uri);
+  const currentUri = await encryptedRecordingUri(recordingId);
+  const encrypted = await readBytes(currentUri ?? uri);
   const plain = decryptAudioBytes(encrypted, key, accountId, recordingId);
-  const destination = `${FileSystem.cacheDirectory}ari-upload-${recordingId}.m4a`;
+  const name = purpose === 'playback' ? `ari-playback-${Crypto.randomUUID()}` : `ari-upload-${recordingId}`;
+  const destination = `${FileSystem.cacheDirectory}${name}.m4a`;
   await FileSystem.writeAsStringAsync(destination, bytesToBase64(plain), { encoding: FileSystem.EncodingType.Base64 });
   return { uri: destination, temporary: true };
 }
@@ -92,7 +94,7 @@ export async function cleanupSensitiveTemporaryFiles() {
   if (cache) {
     try {
       for (const name of await FileSystem.readDirectoryAsync(cache)) {
-        if (/^ari-upload-[A-Za-z0-9_-]{1,128}\.m4a$/.test(name)) await FileSystem.deleteAsync(`${cache}${name}`, { idempotent: true });
+        if (/^ari-(?:upload|playback)-[A-Za-z0-9_-]{1,128}\.m4a$/.test(name)) await FileSystem.deleteAsync(`${cache}${name}`, { idempotent: true });
       }
     } catch { /* absent/unavailable cache is safe; normal play path will report failures */ }
   }

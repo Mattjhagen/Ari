@@ -93,3 +93,29 @@ describe('single-owner audio player lifecycle', () => {
     expect(fake.calls).toEqual(originalCalls);
   });
 });
+
+it('waits for the native source before seeking and stops evidence at the media timestamp', async () => {
+  const fake = mockPlayer();
+  let ready!: () => void;
+  let loading!: () => void;
+  const beganLoading = new Promise<void>(resolve => { loading = resolve; });
+  const owner = new AudioPlaybackLifecycle({
+    ...fake.player,
+    prepare: async source => {
+      fake.player.replace(source);
+      loading();
+      await new Promise<void>(resolve => { ready = resolve; });
+    },
+  });
+  const playback = owner.playRange('original', async () => 'original.m4a', 1200, 1900);
+  await beganLoading;
+  expect(fake.calls).toEqual(['replace']);
+  ready();
+  expect(await playback).toBe(true);
+  expect(fake.calls).toEqual(['replace', 'seek:1.2', 'play']);
+  owner.observePosition(1.89, false);
+  expect(owner.getOwner()).toBe('original');
+  owner.observePosition(1.91, false);
+  expect(owner.getOwner()).toBeNull();
+  expect(fake.calls.at(-1)).toBe('pause');
+});

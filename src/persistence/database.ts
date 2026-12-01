@@ -98,7 +98,10 @@ export async function getOrCreateFieldSession(accountId: string, startedAt = new
 }
 export async function saveRecordingSession(session: RecordingSession) {
   const db = await openDatabase();
-  await serializeWrite(() => db.runAsync(`INSERT OR REPLACE INTO recording_sessions (id, account_id, field_session_id, created_at, ended_at, duration_ms, local_uri, upload_state, processing_state, transcript, coaching_json, debrief_uri, attempts, last_error, upload_checksum, job_id, next_retry_at, voice_id, voice_speed, transcript_segments_json, audio_scope, audio_route, title, outcome, training_relevance, categories_json, language, transcription_provenance_json, analysis_provenance_json, consent_acknowledged_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, session.id, session.accountId, session.fieldSessionId ?? null, session.createdAt, session.endedAt ?? null, session.durationMs, session.localUri ?? null, session.uploadState, session.processingState, session.transcript ?? null, session.coaching ? JSON.stringify(session.coaching) : null, session.debriefUri ?? null, session.attempts, session.lastError ?? null, session.uploadChecksum ?? null, session.jobId ?? null, session.nextRetryAt ?? null, session.voiceId ?? null, session.voiceSpeed ?? null, session.transcriptSegments ? JSON.stringify(session.transcriptSegments) : null, session.audioScope ?? 'unverified', session.audioRoute ?? null, session.title ?? null, session.outcome ?? null, session.trainingRelevance ?? null, session.categories ? JSON.stringify(session.categories) : null, session.language ?? null, session.transcriptionProvenance ? JSON.stringify(session.transcriptionProvenance) : null, session.analysisProvenance ? JSON.stringify(session.analysisProvenance) : null, session.consentAcknowledgedAt ?? null).then(() => undefined));
+  await serializeWrite(() => writeRecordingSession(db, session));
+}
+async function writeRecordingSession(db: SQLite.SQLiteDatabase, session: RecordingSession) {
+  await db.runAsync(`INSERT OR REPLACE INTO recording_sessions (id, account_id, field_session_id, created_at, ended_at, duration_ms, local_uri, upload_state, processing_state, transcript, coaching_json, debrief_uri, attempts, last_error, upload_checksum, job_id, next_retry_at, voice_id, voice_speed, transcript_segments_json, audio_scope, audio_route, title, outcome, training_relevance, categories_json, language, transcription_provenance_json, analysis_provenance_json, consent_acknowledged_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, session.id, session.accountId, session.fieldSessionId ?? null, session.createdAt, session.endedAt ?? null, session.durationMs, session.localUri ?? null, session.uploadState, session.processingState, session.transcript ?? null, session.coaching ? JSON.stringify(session.coaching) : null, session.debriefUri ?? null, session.attempts, session.lastError ?? null, session.uploadChecksum ?? null, session.jobId ?? null, session.nextRetryAt ?? null, session.voiceId ?? null, session.voiceSpeed ?? null, session.transcriptSegments ? JSON.stringify(session.transcriptSegments) : null, session.audioScope ?? 'unverified', session.audioRoute ?? null, session.title ?? null, session.outcome ?? null, session.trainingRelevance ?? null, session.categories ? JSON.stringify(session.categories) : null, session.language ?? null, session.transcriptionProvenance ? JSON.stringify(session.transcriptionProvenance) : null, session.analysisProvenance ? JSON.stringify(session.analysisProvenance) : null, session.consentAcknowledgedAt ?? null);
 }
 export async function listRecordingSessions(accountId: string): Promise<RecordingSession[]> {
   const db = await openDatabase();
@@ -157,9 +160,12 @@ export async function listRetryableRecordingSessions(accountId: string) {
 }
 
 export async function updateRecordingSession(id: string, accountId: string, changes: Partial<RecordingSession>) {
-  const session = (await listRecordingSessions(accountId)).find(item => item.id === id);
-  if (!session) throw new Error('Recording session not found for this account.');
-  await saveRecordingSession({ ...session, ...changes, id, accountId });
+  const db = await openDatabase();
+  await serializeWrite(async () => {
+    const session = (await listRecordingSessions(accountId)).find(item => item.id === id);
+    if (!session) throw new Error('Recording session not found for this account.');
+    await writeRecordingSession(db, { ...session, ...changes, id, accountId });
+  });
 }
 
 export async function deleteRecordingSession(id: string, accountId: string) {

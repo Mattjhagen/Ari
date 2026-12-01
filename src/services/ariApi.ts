@@ -18,7 +18,7 @@ export type RemoteRecording = {
 export type IntelCategory = 'for-you' | 'industry' | 'technology' | 'sales' | 'local' | 'business' | 'personal';
 export type IntelArticle = {
   id: string; title: string; publisher: string; canonicalUrl: string; publishedAt: string; retrievedAt: string;
-  imageUrl?: string; imageAlt?: string; imageAttribution?: string; imageProvenance?: 'rss-media-thumbnail' | 'rss-media-content' | 'rss-image-enclosure' | 'rss-embedded-image' | 'open-graph' | 'twitter-card' | 'json-ld-article-image'; imageRights?: 'publisher-permitted' | 'public-domain' | 'licensed' | 'disabled'; imageRightsUrl?: string; imageWidth?: number; imageHeight?: number; imageContentType?: string; imageValidationStatus?: 'feed-metadata-only'; imageCacheAllowed?: boolean; description: string; topics: string[]; categories: IntelCategory[]; sourceId: string;
+  imageUrl?: string; imageAlt?: string; imageAttribution?: string; imageProvenance?: 'rss-media-thumbnail' | 'rss-media-content' | 'rss-image-enclosure' | 'rss-embedded-image' | 'open-graph' | 'twitter-card' | 'json-ld-article-image'; imageRights?: 'publisher-permitted' | 'public-domain' | 'licensed' | 'disabled'; imageRightsUrl?: string; imageWidth?: number; imageHeight?: number; imageContentType?: string; imageValidationStatus?: 'feed-metadata-only' | 'validated'; imagePermissionStatus?: string; imageChecksum?: string; imageCacheAllowed?: boolean; description: string; topics: string[]; categories: IntelCategory[]; sourceId: string;
   score?: number; relevanceReason?: string; matchedTopics?: string[]; saved?: boolean; feedback?: string | null;
   summary?: null; summaryState?: 'unavailable'; sourceExcerpt?: string | null;
 };
@@ -58,7 +58,7 @@ export async function renewConnectFloor(accountId: string, destinationId: string
   return response.json() as Promise<{ renewed: boolean; expiresAt?: string; leaseMs?: number }>;
 }
 
-export type PrivateConversationMessage = { id: string; role: 'user' | 'assistant'; content: string; createdAt: string; state: string; provenance?: { provider: string; model?: string; durationMs?: number } | null };
+export type PrivateConversationMessage = { id: string; idempotencyKey?: string; role: 'user' | 'assistant'; content: string; createdAt: string; state: string; provenance?: { provider: string; model?: string; durationMs?: number } | null };
 export type PrivateConversation = { id: string; title: string; titleSource?: string; createdAt: string; updatedAt: string; pinned: boolean; archived: boolean; generationState?: string; messages?: PrivateConversationMessage[]; lastMessage?: string };
 
 export async function getProviderCapabilities(accountId: string) {
@@ -67,35 +67,44 @@ export async function getProviderCapabilities(accountId: string) {
   return response.json() as Promise<{ cloudRequestsEnabled: boolean; providers: ProviderCapability[] }>;
 }
 
+export class AriRequestError extends Error {
+  constructor(readonly status: number, fallback: string) {
+    super(status === 403 ? 'The Ari service did not authorize this action. Check account access before trying again.'
+      : status === 503 ? 'Ari is temporarily unavailable. Try again when service is restored.'
+      : `${fallback} (HTTP ${status}).`);
+  }
+}
+
+export function newPrivateMessageKey() { return Crypto.randomUUID().replaceAll('-', ''); }
+
 export async function listPrivateConversations(accountId: string) {
   const response = await authenticatedRequest(accountId, '/v1/conversations');
-  if (!response.ok) throw new Error(`Private conversations are unavailable (${response.status}).`);
+  if (!response.ok) throw new AriRequestError(response.status, 'Private conversations are unavailable');
   return (await response.json() as { conversations: PrivateConversation[] }).conversations;
 }
 
 export async function createPrivateConversation(accountId: string) {
   const response = await authenticatedRequest(accountId, '/v1/conversations', { method: 'POST' });
-  if (!response.ok) throw new Error(`A private conversation could not be created (${response.status}).`);
+  if (!response.ok) throw new AriRequestError(response.status, 'A private conversation could not be created');
   return (await response.json() as { conversation: PrivateConversation }).conversation;
 }
 
 export async function getPrivateConversation(accountId: string, conversationId: string) {
   const response = await authenticatedRequest(accountId, `/v1/conversations/${encodeURIComponent(conversationId)}`);
-  if (!response.ok) throw new Error(`Private conversation is unavailable (${response.status}).`);
+  if (!response.ok) throw new AriRequestError(response.status, 'Private conversation is unavailable');
   return (await response.json() as { conversation: PrivateConversation }).conversation;
 }
 
-export async function sendPrivateMessage(accountId: string, conversationId: string, text: string, articleId?: string) {
-  const idempotencyKey = `${Date.now().toString(36)}-${(await Crypto.randomUUID()).replaceAll('-', '')}`;
+export async function sendPrivateMessage(accountId: string, conversationId: string, text: string, articleId?: string, idempotencyKey = newPrivateMessageKey()) {
   const response = await authenticatedRequest(accountId, `/v1/conversations/${encodeURIComponent(conversationId)}/messages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, idempotencyKey, ...(articleId ? { articleId } : {}) }) });
-  if (!response.ok) throw new Error(`Ari could not answer this message (${response.status}). Your message is saved and can be retried.`);
+  if (!response.ok) throw new AriRequestError(response.status, 'Ari could not answer this message');
   return (await response.json() as { conversation: PrivateConversation }).conversation;
 }
 
 export async function retryPrivateMessage(accountId: string, conversationId: string) {
   const idempotencyKey = `retry-${Date.now().toString(36)}-${(await Crypto.randomUUID()).replaceAll('-', '')}`;
   const response = await authenticatedRequest(accountId, `/v1/conversations/${encodeURIComponent(conversationId)}/retry`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idempotencyKey }) });
-  if (!response.ok) throw new Error(`Ari could not retry the response (${response.status}).`);
+  if (!response.ok) throw new AriRequestError(response.status, 'Ari could not retry the response');
   return (await response.json() as { conversation: PrivateConversation }).conversation;
 }
 
@@ -284,6 +293,6 @@ export async function deleteRemoteRecording(accountId: string, id: string) {
 
 export async function retryRemoteRecording(accountId: string, id: string) {
   const response = await authenticatedRequest(accountId, `/v1/recordings/${encodeURIComponent(id)}/retry`, { method: 'POST' });
-  if (!response.ok) throw new Error(`Processing retry could not be started (${response.status}).`);
+  if (!response.ok) throw new AriRequestError(response.status, 'Processing retry could not be started');
   return response.json() as Promise<RemoteRecording>;
 }

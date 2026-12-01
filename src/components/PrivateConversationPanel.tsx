@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/preferences/AppearanceContext';
-import { cancelPrivateResponse, deletePrivateConversation, getPrivateConversation, listPrivateConversations, retryPrivateMessage, sendPrivateMessage, updatePrivateConversation, type PrivateConversation } from '@/services/ariApi';
+import { AriRequestError, cancelPrivateResponse, createPrivateConversation, deletePrivateConversation, getPrivateConversation, listPrivateConversations, retryPrivateMessage, sendPrivateMessage, newPrivateMessageKey, updatePrivateConversation, type PrivateConversation } from '@/services/ariApi';
 
 export function ConversationHistoryList({ accountId, onNew, onOpen }: { accountId: string; onNew: () => void; onOpen: (id: string) => void }) {
   const { colors } = useTheme();
@@ -14,7 +14,7 @@ export function ConversationHistoryList({ accountId, onNew, onOpen }: { accountI
   const [title, setTitle] = useState('');
   useEffect(() => {
     let active = true;
-    void listPrivateConversations(accountId).then(value => { if (active) { setItems(value); setError(null); } }, reason => { if (active) setError(reason instanceof Error ? reason.message : 'Connect the authenticated Ari service to view private conversations.'); });
+    void listPrivateConversations(accountId).then(value => { if (active) { setItems(value.filter(item => item.lastMessage !== '' || item.pinned || item.titleSource !== 'pending')); setError(null); } }, reason => { if (active) setError(reason instanceof Error ? reason.message : 'Connect the authenticated Ari service to view private conversations.'); });
     return () => { active = false; };
   }, [accountId, reload]);
   const mutate = async (id: string, action: 'pin' | 'archive' | 'delete' | 'rename') => {
@@ -48,28 +48,60 @@ export function ConversationHistoryList({ accountId, onNew, onOpen }: { accountI
   </View>;
 }
 
-export function PrivateConversationPanel({ visible, accountId, conversationId, onClose }: { visible: boolean; accountId: string; conversationId: string | null; onClose: () => void }) {
+export function PrivateConversationPanel({ accountId, conversationId, onClose }: { accountId: string; conversationId?: string; onClose: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [conversation, setConversation] = useState<PrivateConversation | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const pendingMessage = useRef<{ text: string; key: string } | undefined>(undefined);
+  const [loadRevision, setLoadRevision] = useState(0);
+  const [retryBlocked, setRetryBlocked] = useState(false);
+  const loading = Boolean(conversationId && !conversation && !error);
   useEffect(() => {
-    if (!visible || !conversationId) return;
+    if (!conversationId) return;
     let active = true;
     void getPrivateConversation(accountId, conversationId).then(value => { if (active) { setConversation(value); setError(null); } }, reason => { if (active) setError(reason instanceof Error ? reason.message : 'Conversation could not be opened.'); });
     return () => { active = false; };
-  }, [visible, accountId, conversationId]);
+  }, [accountId, conversationId, loadRevision]);
   const submit = async () => {
     const text = draft.trim();
-    if (!text || !conversation || busy) return;
-    setDraft(''); setBusy(true); setError(null);
-    try { setConversation(await sendPrivateMessage(accountId, conversation.id, text)); }
-    catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Ari is unavailable. Your message remains saved.');
-      try { setConversation(await loadConversation(accountId, conversation.id)); } catch { /* retain last known durable view */ }
-    } finally { setBusy(false); }
+    if (!text || inFlight.current || (conversationId && !conversation)) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError(null);
+    setRetryBlocked(false);
+    let current = conversation;
+    try {
+      if (!current) {
+        current = await createPrivateConversation(accountId);
+        setConversation(current);
+      }
+      const pending = pendingMessage.current?.text === text ? pendingMessage.current : { text, key: newPrivateMessageKey() };
+      pendingMessage.current = pending;
+      setConversation(await sendPrivateMessage(accountId, current.id, text, undefined, pending.key));
+      pendingMessage.current = undefined;
+      setDraft('');
+    } catch (reason) {
+      setRetryBlocked(reason instanceof AriRequestError && reason.status === 403);
+      setError(reason instanceof Error ? reason.message : 'Ari could not send the message.');
+      if (current) {
+        try {
+          const saved = await getPrivateConversation(accountId, current.id);
+          setConversation(saved);
+          const requestKey = pendingMessage.current?.key;
+          if (requestKey && saved.messages?.some(message => message.idempotencyKey === requestKey)) {
+            pendingMessage.current = undefined;
+            setDraft('');
+          }
+        } catch { /* keep the draft and its request key */ }
+      }
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
   };
   const cancel = async () => {
     if (!conversation) return;
@@ -77,31 +109,31 @@ export function PrivateConversationPanel({ visible, accountId, conversationId, o
     catch { setError('Cancellation could not reach the service.'); }
   };
   const retry = async () => {
-    if (!conversation || busy) return;
+    if (!conversation || inFlight.current || retryBlocked) return;
+    inFlight.current = true;
     setBusy(true); setError(null);
     try { setConversation(await retryPrivateMessage(accountId, conversation.id)); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Ari could not retry the response.'); try { setConversation(await loadConversation(accountId, conversation.id)); } catch { /* keep current */ } }
-    finally { setBusy(false); }
+    catch (reason) { setRetryBlocked(reason instanceof AriRequestError && [403, 409].includes(reason.status)); setError(reason instanceof Error ? reason.message : 'Ari could not retry the response.'); try { setConversation(await getPrivateConversation(accountId, conversation.id)); } catch { /* keep current */ } }
+    finally { inFlight.current = false; setBusy(false); }
   };
-  return <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  return <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View style={[styles.modal, { backgroundColor: colors.background, paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 12) }]}>
       <View style={[styles.modalHeader, { borderBottomColor: colors.line }]}><Pressable accessibilityRole="button" accessibilityLabel="Close private conversation" onPress={onClose} style={styles.back}><Ionicons name="arrow-back" size={24} color={colors.goldBright} /></Pressable><View style={{ flex: 1 }}><Text style={[styles.modalEyebrow, { color: colors.goldBright }]}>PRIVATE · TEXT</Text><Text numberOfLines={1} style={[styles.modalTitle, { color: colors.cream }]}>{conversation?.title ?? 'Talk with Ari'}</Text></View></View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.messageList} keyboardShouldPersistTaps="handled">
-        {!conversation && !error && <ActivityIndicator color={colors.goldBright} />}
+        {loading && <ActivityIndicator color={colors.goldBright} />}
         {conversation?.messages?.map(message => <View key={message.id} style={[styles.message, { backgroundColor: message.role === 'assistant' ? colors.panel : colors.surfaceRaised, borderColor: colors.line, alignSelf: message.role === 'assistant' ? 'flex-start' : 'flex-end' }]}><Text style={[styles.messageRole, { color: message.role === 'assistant' ? colors.goldBright : colors.purpleMuted }]}>{message.role === 'assistant' ? 'ARI' : 'YOU'}</Text><Text selectable style={[styles.messageText, { color: colors.cream }]}>{message.content}</Text>{message.provenance && <Text style={[styles.provenance, { color: colors.muted }]}>{message.provenance.provider}{message.provenance.model ? ` · ${message.provenance.model}` : ''}</Text>}</View>)}
         {busy && <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>Ari is thinking…</Text>}
       </ScrollView>
-      {error && <View style={styles.errorRow}><Text accessibilityRole="alert" style={[styles.error, { color: colors.muted }]}>{error}</Text>{conversation?.generationState === 'retryable' && <Pressable accessibilityRole="button" onPress={() => void retry()}><Text style={{ color: colors.goldBright }}>Retry</Text></Pressable>}</View>}
+      {error && <Text accessibilityRole="alert" style={[styles.notice, { color: colors.muted }]}>{error}</Text>}
+      {error && conversationId && !conversation && <Pressable accessibilityRole="button" onPress={() => { setError(null); setLoadRevision(value => value + 1); }} style={[styles.cancelButton, { borderColor: colors.line }]}><Text style={{ color: colors.cream }}>Reload conversation</Text></Pressable>}
+      {conversation?.generationState === 'retryable' && !retryBlocked && !busy && <Pressable accessibilityRole="button" onPress={() => void retry()} style={[styles.cancelButton, { borderColor: colors.line }]}><Text style={{ color: colors.cream }}>Retry response</Text></Pressable>}
       {busy && <Pressable accessibilityRole="button" onPress={() => void cancel()} style={[styles.cancelButton, { borderColor: colors.line }]}><Text style={{ color: colors.cream }}>Cancel response</Text></Pressable>}
-      <View style={[styles.composer, { borderColor: colors.line }]}><TextInput accessibilityLabel="Message Ari privately" editable={!busy} multiline maxLength={4000} value={draft} onChangeText={setDraft} onSubmitEditing={() => void submit()} placeholder="Talk with Ari privately" placeholderTextColor={colors.muted} style={[styles.input, { color: colors.cream }]} /><Pressable accessibilityRole="button" accessibilityLabel="Send private message" accessibilityState={{ disabled: !draft.trim() || busy }} disabled={!draft.trim() || busy} onPress={() => void submit()} style={[styles.send, { borderColor: colors.goldMuted, opacity: draft.trim() && !busy ? 1 : 0.45 }]}><Ionicons name="arrow-up" size={20} color={colors.goldBright} /></Pressable></View>
+      <View style={[styles.composer, { borderColor: colors.line }]}><TextInput accessibilityLabel="Message Ari privately" editable={!busy && (!conversationId || Boolean(conversation))} multiline maxLength={4000} value={draft} onChangeText={setDraft} onSubmitEditing={() => void submit()} placeholder="Talk with Ari privately" placeholderTextColor={colors.muted} style={[styles.input, { color: colors.cream }]} /><Pressable accessibilityRole="button" accessibilityLabel="Send private message" accessibilityState={{ disabled: !draft.trim() || busy || Boolean(conversationId && !conversation) }} disabled={!draft.trim() || busy || Boolean(conversationId && !conversation)} onPress={() => void submit()} style={[styles.send, { borderColor: colors.goldMuted, opacity: draft.trim() && !busy ? 1 : 0.45 }]}><Ionicons name="arrow-up" size={20} color={colors.goldBright} /></Pressable></View>
       <Text style={[styles.privacy, { color: colors.muted }]}>Private conversation · separate from work recordings. Responses require an available reasoning provider.</Text>
     </View>
-    </KeyboardAvoidingView>
-  </Modal>;
+    </KeyboardAvoidingView>;
 }
 
-async function loadConversation(accountId: string, id: string) { return getPrivateConversation(accountId, id); }
 function formatDate(value: string) { const date = new Date(value); return Number.isNaN(date.getTime()) ? 'Date unavailable' : date.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
 
 const styles = StyleSheet.create({

@@ -1,3 +1,4 @@
+import { audioSessionController } from '@/audio/sessionController';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, Image, LayoutAnimation, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
@@ -16,7 +17,7 @@ import { TodayCards, todayCardLabels } from '@/components/TodayCards';
 import { AgentSetup } from '@/onboarding/AgentSetup';
 import { loadAgentName, saveAgentName } from '@/onboarding/agentProfile';
 import { NativeRecordingControl } from '@/components/NativeRecordingControl';
-import { listRecordingSessions, type RecordingSession } from '@/persistence/database';
+import { listRecordingSessions, updateRecordingSession, type RecordingSession } from '@/persistence/database';
 import { VoicePreferencesPanel } from '@/components/VoicePreferencesPanel';
 import { BackendConnectionPanel } from '@/components/BackendConnectionPanel';
 import { drainRecordingQueue, recoverInterruptedRecordings, refreshRecordingStatuses, removeRecording, retryProcessing } from '@/services/uploadQueue';
@@ -26,7 +27,6 @@ import { decryptRecordingToCache, deleteQueuedAudio } from '@/services/secureAud
 import { useAudioPlayback, useAudioPlaybackOwner } from '@/audio/AudioPlaybackProvider';
 import { DEFAULT_HISTORY_SECTION, getVisibleSurface, HISTORY_SECTIONS, PRIMARY_TABS, PRIMARY_TAB_ICONS, type HistorySection, type PrimaryTab } from '@/navigation/tabs';
 import { ConversationHistoryList, PrivateConversationPanel } from '@/components/PrivateConversationPanel';
-import { createPrivateConversation } from '@/services/ariApi';
 import { getResponsiveLayout } from '@/theme/responsive';
 import { connectPresentation, orbModeForSwipe, type ConnectState } from '@/connect/gesture';
 import { getConnectDestinations, getConnectRoomToken, releaseConnectFloor, renewConnectFloor, requestConnectFloor, type ConnectDestination } from '@/services/ariApi';
@@ -70,7 +70,7 @@ export default function Home() {
   const [historySection, setHistorySection] = useState<HistorySection>(DEFAULT_HISTORY_SECTION);
   const [historySearchOpen, setHistorySearchOpen] = useState(false);
   const [historySearch, setHistorySearch] = useState('');
-  const [privateConversationId, setPrivateConversationId] = useState<string | null>(null);
+  const [privateConversation, setPrivateConversation] = useState<{ id?: string } | null>(null);
   const historyScrollOffsets = useRef<Record<HistorySection, number>>({ Conversations: 0, Recordings: 0, Activity: 0 });
   const historyScrollRefs = useRef<Partial<Record<HistorySection, ScrollView | null>>>({});
   const [preview, setPreview] = useState(false);
@@ -269,15 +269,10 @@ export default function Home() {
     setAgent({ accountId, name: savedName });
   }
 
-  async function openNewPrivateConversation() {
+  function openPrivateConversation(id?: string) {
     if (!profile) return;
-    try {
-      playback.pause();
-      const conversation = await createPrivateConversation(profile.accountId);
-      setPrivateConversationId(conversation.id);
-    } catch (reason) {
-      Alert.alert('Private conversation unavailable', reason instanceof Error ? reason.message : 'Connect an authenticated Ari reasoning service to start a private conversation.');
-    }
+    playback.pause();
+    setPrivateConversation({ id });
   }
 
   function requestSignOut() {
@@ -349,7 +344,7 @@ export default function Home() {
           </> : <>
             <Text style={styles.agentName} numberOfLines={1} adjustsFontSizeToFit>{agentName}</Text>
             <>{preview ? <Text style={styles.orbStatus}>Listening preview · microphone off</Text> : <OrbPrompt paused={historyOpen} />}</>
-            {!preview && <Pressable accessibilityRole="button" accessibilityLabel="Start a private text conversation with Ari" onPress={() => void openNewPrivateConversation()} style={{ marginTop: 10, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.goldMuted, borderRadius: 22 }}><Ionicons name="chatbubble-outline" size={16} color={colors.goldBright} /><Text style={{ color: colors.goldBright, fontSize: 14 }}>Talk with Ari · Private</Text></Pressable>}
+            {!preview && <Pressable accessibilityRole="button" accessibilityLabel="Start a private text conversation with Ari" onPress={() => openPrivateConversation()} style={{ marginTop: 10, minHeight: 40, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.goldMuted, borderRadius: 22 }}><Ionicons name="chatbubble-outline" size={16} color={colors.goldBright} /><Text style={{ color: colors.goldBright, fontSize: 14 }}>Talk with Ari · Private</Text></Pressable>}
             {profile && <NativeRecordingControl key={`recording-${profile.accountId}`} visible={isToday && !preview && !connectMode} accountId={profile.accountId} orbAction={Platform.OS === 'ios' ? orbRecordingAction : undefined} onLevel={setAudioLevel} onRecordingChange={setRecordingActive} onDurationChange={setRecordingDurationMs} onSaved={() => { setActivityRevision(n => n + 1); void listRecordingSessions(profile.accountId).then(setRecordings); }} />}
           </>}
         </View>
@@ -369,8 +364,11 @@ export default function Home() {
     </ScrollView>}
     {!preview && <View style={[styles.dock, { bottom: Math.max(insets.bottom, 8), left: Math.max(12, (width - 720) / 2), right: Math.max(12, (width - 720) / 2) }]}>{PRIMARY_TABS.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityLabel={item} accessibilityState={{ selected: tab === item }} onPress={() => selectTab(item)} style={[styles.navItem, tab === item && styles.navItemActive]}><Ionicons name={PRIMARY_TAB_ICONS[item] as keyof typeof Ionicons.glyphMap} size={20} color={tab === item ? colors.goldBright : colors.muted} /><Text numberOfLines={2} style={[styles.navLabel, tab === item && styles.navLabelActive]}>{item}</Text></Pressable>)}</View>}
     {recordingActive && !isToday && <Pressable accessibilityRole="button" accessibilityLabel={`Synthetic recording active, ${Math.floor(recordingDurationMs / 60000)} minutes ${Math.floor(recordingDurationMs / 1000) % 60} seconds. Return to Today to end recording.`} onPress={() => selectTab('Today')} style={[styles.recordingBanner, { bottom: Math.max(insets.bottom, 8) + 66 }]}><View style={styles.recordingDot} /><Text numberOfLines={1} style={styles.recordingBannerText}>Synthetic recording · {Math.floor(recordingDurationMs / 60000)}:{String(Math.floor(recordingDurationMs / 1000) % 60).padStart(2, '0')}</Text><Text style={styles.recordingBannerAction}>Today</Text></Pressable>}
-    <Modal visible={visibleSurface === 'History'} animationType="slide" onRequestClose={() => setHistoryOpen(false)}>
-      <View style={[styles.history, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
+    <Modal visible={visibleSurface === 'History' || Boolean(profile && privateConversation)} animationType="slide" onRequestClose={() => privateConversation ? setPrivateConversation(null) : setHistoryOpen(false)}>
+      {profile && privateConversation ? <PrivateConversationPanel
+        key={`${profile.accountId}:${privateConversation.id ?? 'draft'}`}
+        accountId={profile.accountId} conversationId={privateConversation.id} onClose={() => setPrivateConversation(null)}
+      /> : <View style={[styles.history, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.historyHeader}>
           <Pressable accessibilityRole="button" accessibilityLabel="Back to Today" onPress={() => setHistoryOpen(false)} style={styles.historyBack}><Ionicons name="arrow-back" size={24} color={colors.goldBright} /></Pressable>
           <Text accessibilityRole="header" style={styles.historyTitle}>History</Text>
@@ -380,7 +378,7 @@ export default function Home() {
         <View accessibilityRole="tablist" style={styles.historySegments}>{HISTORY_SECTIONS.map(section => <Pressable key={section} accessibilityRole="tab" accessibilityLabel={section} accessibilityState={{ selected: historySection === section }} onPress={() => selectHistorySection(section)} style={[styles.historySegment, historySection === section && styles.historySegmentSelected]}><Text numberOfLines={2} style={[styles.historySegmentText, historySection === section && styles.historySegmentTextSelected]}>{section}</Text></Pressable>)}</View>
         <View style={styles.historyBody}>
           <ScrollView ref={ref => { historyScrollRefs.current.Conversations = ref; }} onScroll={event => { historyScrollOffsets.current.Conversations = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={100} style={[styles.historyScroll, historySection !== 'Conversations' && styles.historyScrollHidden]} contentContainerStyle={styles.historyScrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {profile && <ConversationHistoryList accountId={profile.accountId} onNew={() => void openNewPrivateConversation()} onOpen={id => { playback.pause(); setPrivateConversationId(id); }} />}
+            {profile && <ConversationHistoryList accountId={profile.accountId} onNew={() => openPrivateConversation()} onOpen={openPrivateConversation} />}
           </ScrollView>
           <ScrollView ref={ref => { historyScrollRefs.current.Recordings = ref; }} onScroll={event => { historyScrollOffsets.current.Recordings = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={100} style={[styles.historyScroll, historySection !== 'Recordings' && styles.historyScrollHidden]} contentContainerStyle={styles.historyScrollContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {recordings.filter(session => matchesRecordingSearch(session, historySearch)).length === 0 ? <Timeline title={historySearch ? 'No matching recordings' : 'No recordings yet'} detail={historySearch ? 'Try another search.' : 'Start an authorized synthetic session from Today.'} /> : [...recordings].filter(session => matchesRecordingSearch(session, historySearch)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(session => <RecordingReview key={session.id} session={session} historyMode onChange={() => { if (profile) void listRecordingSessions(profile.accountId).then(setRecordings); }} />)}
@@ -389,7 +387,7 @@ export default function Home() {
             {activities.filter(activity => matchesActivitySearch(activity, historySearch)).length === 0 ? <Timeline title={historySearch ? 'No matching activity' : 'No recent activity'} detail={historySearch ? 'Try another search.' : 'Saved work events and follow-ups will appear here.'} /> : <View style={styles.timeline}>{[...activities].filter(activity => matchesActivitySearch(activity, historySearch)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(activity => <Timeline key={activity.id} title={activity.type === 'activity.created' ? 'Activity captured' : humanizeDisposition(activity.type)} detail={`${humanizeDisposition(String(activity.payload.disposition ?? 'event'))} · ${humanizeSyncState(activity.syncState)} · ${formatActivityDate(activity.createdAt)}`} />)}</View>}
           </ScrollView>
         </View>
-      </View>
+      </View>}
     </Modal>
     <Modal visible={rename !== null} animationType="slide" onRequestClose={() => setRename(null)}>
       <View style={[styles.history, { paddingTop: insets.top + 16 }]}>
@@ -406,7 +404,6 @@ export default function Home() {
         <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => setRename(null)}><Text style={styles.secondaryButtonText}>Cancel</Text></Pressable>
       </View>
     </Modal>
-    {profile && <PrivateConversationPanel visible={privateConversationId !== null} accountId={profile.accountId} conversationId={privateConversationId} onClose={() => setPrivateConversationId(null)} />}
   </View></MotionProvider>;
 }
 
@@ -454,21 +451,31 @@ function RecordingReview({ session, onChange, historyMode = false }: { session: 
     const controller = new AbortController();
     request.current = controller;
     try {
-      let uri: string;
-      if (kind === 'original' && session.localUri) {
-        const decrypted = await decryptRecordingToCache(session.localUri, session.accountId, session.id);
-        uri = decrypted.uri;
-        if (decrypted.temporary) {
-          if (!mounted.current || controller.signal.aborted) { await deleteQueuedAudio(decrypted.uri); return; }
-          temporaryAudio.current = decrypted.uri;
+      const startPlayback = async (uri: string) => {
+        if (!mounted.current || controller.signal.aborted) return false;
+        return range
+          ? playback.playRange(playbackOwner, async () => uri, range.startMs, Math.min(range.endMs, session.durationMs))
+          : playback.playAfter(playbackOwner, async () => uri);
+      };
+      let started: boolean;
+      if (kind === 'original' && session.localUri && canPlayLocalOriginal) {
+        try {
+          const decrypted = await decryptRecordingToCache(session.localUri, session.accountId, session.id, 'playback');
+          if (decrypted.temporary) {
+            if (!mounted.current || controller.signal.aborted) { await deleteQueuedAudio(decrypted.uri); return; }
+            const previous = temporaryAudio.current;
+            playback.pause(playbackOwner);
+            temporaryAudio.current = decrypted.uri;
+            if (previous) void deleteQueuedAudio(previous).catch(() => {});
+          }
+          started = await startPlayback(decrypted.uri);
+        } catch (error) {
+          if (controller.signal.aborted || !mounted.current || !session.jobId || session.uploadState !== 'acknowledged' || audioSessionController.getOwner()) throw error;
+          started = await startPlayback(await getAudioUrl(session.accountId, session.jobId, kind, controller.signal));
         }
       } else {
-        uri = await getAudioUrl(session.accountId, session.jobId ?? session.id, kind, controller.signal);
+        started = await startPlayback(await getAudioUrl(session.accountId, session.jobId ?? session.id, kind, controller.signal));
       }
-      if (!mounted.current || controller.signal.aborted) return;
-      const started = range
-        ? await playback.playRange(playbackOwner, async () => uri, range.startMs, Math.min(range.endMs, session.durationMs))
-        : await playback.playAfter(playbackOwner, async () => uri);
       if (started && mounted.current && !controller.signal.aborted) { playbackMode.current = requestedMode; setMessage(''); }
     } catch (cause) {
       if (mounted.current && !controller.signal.aborted) setMessage(cause instanceof Error ? cause.message : 'Audio could not be played.');
@@ -478,9 +485,14 @@ function RecordingReview({ session, onChange, historyMode = false }: { session: 
   }
   async function retry() {
     try {
-      if (session.jobId && session.processingState === 'retryable_error') await retryProcessing(session);
-      else await drainRecordingQueue(session.accountId);
-      setMessage('Retry queued. Status will refresh automatically.'); onChange();
+      if (canRetryProcessing) await retryProcessing(session);
+      else {
+        if (session.uploadState === 'authorization_blocked') {
+          await updateRecordingSession(session.id, session.accountId, { uploadState: 'pending', nextRetryAt: undefined });
+        }
+        await drainRecordingQueue(session.accountId);
+      }
+      setMessage('Recording status refreshed.'); onChange();
     } catch (cause) { setMessage(cause instanceof Error ? cause.message : 'Retry could not be started.'); }
   }
   function confirmDelete() {
@@ -492,21 +504,32 @@ function RecordingReview({ session, onChange, historyMode = false }: { session: 
   function showMore() {
     const actions = [
       { text: 'Cancel', style: 'cancel' as const },
+      ...(session.uploadState === 'authorization_blocked' ? [{ text: 'Retry after access is restored', onPress: () => { void retry(); } }] : []),
       ...((session.uploadState === 'pending' || session.uploadState === 'upload_retryable' || ['retryable_error', 'speech_retryable'].includes(session.processingState)) ? [{ text: 'Retry upload or processing', onPress: () => { void retry(); } }] : []),
       { text: 'Delete recording', style: 'destructive' as const, onPress: confirmDelete },
     ];
     Alert.alert('Recording options', 'Manage this saved session.', actions);
   }
   const coaching = session.coaching;
+  const capturing = session.uploadState === 'recording' && session.processingState === 'recording' && !session.endedAt;
+  const recordingTitle = session.title || (capturing ? 'Recording in progress' : session.processingState === 'complete' ? 'Conversation analysis' : session.localUri || session.jobId ? 'Saved recording' : 'Recording');
+  const canPlayLocalOriginal = Boolean(session.localUri && !['recording', 'start_failed', 'finalize_error', 'encryption_error', 'recording_recovery_error'].includes(session.uploadState));
+  const canPlayOriginal = !capturing && Boolean(session.jobId || canPlayLocalOriginal);
+  const uploadLabel = session.uploadState === 'acknowledged' ? 'Upload verified' : humanizeSyncState(session.uploadState);
+  const processingLabel = session.uploadState === 'authorization_blocked' ? 'Awaiting authorization'
+    : session.uploadState === 'finalize_error' ? 'Needs local recovery'
+    : session.uploadState === 'pending' || session.uploadState === 'uploading' || session.uploadState === 'upload_retryable' ? 'Waiting for verified upload'
+    : humanizeDisposition(session.processingState);
+  const canRetryProcessing = Boolean(session.jobId) && ['retryable_error', 'speech_retryable'].includes(session.processingState);
   return <View style={historyMode ? styles.historyRecording : styles.emptySection}>
-    {historyMode && <View style={styles.historyRecordingHeader}><Pressable accessibilityRole="button" accessibilityLabel={`Show recording details from ${formatActivityDate(session.createdAt)}`} accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} style={styles.historyRecordingToggle}><Ionicons name="mic-outline" size={19} color={colors.goldBright} /><View style={styles.recordingSummary}><Text numberOfLines={1} style={styles.cardTitle}>{session.title ?? (session.processingState === 'complete' ? 'Conversation analysis' : 'Recording in progress')}</Text><Text numberOfLines={2} style={styles.historyRecordingDate}>{session.audioScope === 'synthetic' ? 'Synthetic test' : 'Unverified legacy audio'} · {formatActivityDate(session.createdAt)} · {Math.floor(session.durationMs / 60000)}:{String(Math.floor(session.durationMs / 1000) % 60).padStart(2, '0')} · {humanizeDisposition(session.processingState)}</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Recording options" onPress={showMore} style={styles.recordingOverflow}><Ionicons name="ellipsis-horizontal" size={22} color={colors.muted} /></Pressable></View>}
+    {historyMode && <View style={styles.historyRecordingHeader}><Pressable accessibilityRole="button" accessibilityLabel={`Show recording details from ${formatActivityDate(session.createdAt)}`} accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} style={styles.historyRecordingToggle}><Ionicons name="mic-outline" size={19} color={colors.goldBright} /><View style={styles.recordingSummary}><Text numberOfLines={1} style={styles.cardTitle}>{recordingTitle}</Text><Text numberOfLines={2} style={styles.historyRecordingDate}>{session.audioScope === 'synthetic' ? 'Synthetic test' : 'Unverified legacy audio'} · {formatActivityDate(session.createdAt)} · {Math.floor(session.durationMs / 60000)}:{String(Math.floor(session.durationMs / 1000) % 60).padStart(2, '0')} · {processingLabel}</Text></View></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Recording options" onPress={showMore} style={styles.recordingOverflow}><Ionicons name="ellipsis-horizontal" size={22} color={colors.muted} /></Pressable></View>}
     {(!historyMode || expanded) && <View style={historyMode ? styles.historyRecordingDetails : undefined}>
     {!historyMode && <Text style={styles.cardTitle}>Recording · {Math.floor(session.durationMs / 60000)}:{String(Math.floor(session.durationMs / 1000) % 60).padStart(2, '0')}</Text>}
-    <Text style={styles.cardBody}>Upload: {humanizeSyncState(session.uploadState)} · Processing: {humanizeDisposition(session.processingState)}</Text>
-    <Pressable accessibilityRole="button" onPress={() => void play('original')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>{playing ? 'Pause audio' : 'Play original recording'}</Text></Pressable>
-    {session.processingState === 'complete' && <Pressable accessibilityRole="button" onPress={() => void play('debrief')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Play spoken coaching</Text></Pressable>}
+    <Text style={styles.cardBody}>Upload: {uploadLabel} · Processing: {processingLabel}</Text>
+    {canPlayOriginal && <Pressable accessibilityRole="button" onPress={() => void play('original')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>{playing ? 'Pause audio' : 'Play original recording'}</Text></Pressable>}
+    {session.debriefUri && <Pressable accessibilityRole="button" onPress={() => void play('debrief')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Play spoken coaching</Text></Pressable>}
     {session.transcript && <><Text style={styles.subsection}>Transcript · {session.language ?? 'language not reported'}</Text>{session.transcriptionProvenance && <Text style={styles.caption}>{String(session.transcriptionProvenance.provider ?? 'Provider unknown')} · {String(session.transcriptionProvenance.model ?? 'Model unknown')} · {Number.isFinite(session.transcriptionProvenance.processingMs) ? `${(Number(session.transcriptionProvenance.processingMs) / 1000).toFixed(1)}s processing` : 'processing duration unavailable'} · speaker identity not verified</Text>}<Text style={styles.cardBody}>{session.transcript}</Text>{session.transcriptSegments?.map((segment, index) => <Text key={`${segment.startMs}-${index}`} style={styles.caption}>{timestamp(segment.startMs)} · {segment.speaker === 'Unknown' ? 'Speaker unknown' : segment.speaker}: {segment.text}</Text>)}</>}
-    {coaching && <><Text style={styles.subsection}>Conversation intelligence</Text>{typeof coaching.summary === 'string' && <Text style={styles.cardBody}>{coaching.summary}</Text>}{session.outcome && <Text style={styles.caption}>Outcome: {humanizeDisposition(session.outcome)} · Training: {humanizeDisposition(session.trainingRelevance ?? 'unclassified')}</Text>}{session.categories?.length ? <Text style={styles.caption}>Focus: {session.categories.map(humanizeDisposition).join(' · ')}</Text> : null}{renderCoachingList('Strengths', coaching.strengths, false, styles)}{renderCoachingList('Improvement opportunities', coaching.weaknesses, false, styles)}{renderCoachingList('Objections', coaching.objections, false, styles)}{renderCoachingList('Actionable coaching', coaching.coaching, false, styles)}{renderEvidencePlayback(coaching.evidence, session.durationMs, range => void play('original', range), styles, colors)}</>}
+    {coaching && <><Text style={styles.subsection}>Conversation intelligence</Text>{typeof coaching.summary === 'string' && <Text style={styles.cardBody}>{coaching.summary}</Text>}{session.outcome && <Text style={styles.caption}>Outcome: {humanizeDisposition(session.outcome)} · Training: {humanizeDisposition(session.trainingRelevance ?? 'unclassified')}</Text>}{session.categories?.length ? <Text style={styles.caption}>Focus: {session.categories.map(humanizeDisposition).join(' · ')}</Text> : null}{renderCoachingList('Strengths', coaching.strengths, false, styles)}{renderCoachingList('Improvement opportunities', coaching.weaknesses, false, styles)}{renderCoachingList('Objections', coaching.objections, false, styles)}{renderCoachingList('Actionable coaching', coaching.coaching, false, styles)}{canPlayOriginal && renderEvidencePlayback(coaching.evidence, session.durationMs, range => void play('original', range), styles, colors)}</>}
     {session.lastError && <Text style={styles.errorText}>{session.lastError}</Text>}
     {message ? <Text accessibilityLiveRegion="polite" style={styles.caption}>{message}</Text> : null}
     {!historyMode && (session.uploadState === 'pending' || session.uploadState === 'upload_retryable' || ['retryable_error', 'speech_retryable'].includes(session.processingState)) && <Pressable accessibilityRole="button" onPress={() => void retry()} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Retry upload or processing</Text></Pressable>}

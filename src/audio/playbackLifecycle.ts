@@ -3,6 +3,7 @@ export type AudioPlayerPort = {
   replace(source: { uri: string }): void;
   play(): void;
   seekTo(seconds: number): Promise<void>;
+  prepare?(source: { uri: string }, isCurrent: () => boolean): Promise<void>;
 };
 
 /** Guards native player calls and invalidates async loads when their owner changes. */
@@ -13,6 +14,7 @@ export class AudioPlaybackLifecycle {
   private currentOwner: string | null = null;
   private pendingOwner: string | null = null;
   private rangeTimer: ReturnType<typeof setTimeout> | null = null;
+  private rangeEndSeconds: number | null = null;
   private nativeQueue: Promise<void> = Promise.resolve();
   private listeners = new Set<(owner: string | null) => void>();
 
@@ -58,21 +60,30 @@ export class AudioPlaybackLifecycle {
     try {
       return await this.withNativeLock(async () => {
         if (!this.active || generation !== this.generation || this.pendingOwner !== owner) return false;
-        this.player.replace({ uri });
+        const isCurrent = () => this.active && generation === this.generation && this.pendingOwner === owner;
+        if (this.player.prepare) await this.player.prepare({ uri }, isCurrent);
+        else this.player.replace({ uri });
+        if (!isCurrent()) return false;
         if (range) await this.player.seekTo(range.startMs / 1000);
-        if (!this.active || generation !== this.generation || this.pendingOwner !== owner) return false;
+        if (!isCurrent()) return false;
         this.player.play();
         this.playing = true;
         this.currentOwner = owner;
         this.pendingOwner = null;
         this.emit();
-        if (range) this.rangeTimer = setTimeout(() => this.pause(owner), range.endMs - range.startMs);
+        if (range && this.player.prepare) this.rangeEndSeconds = range.endMs / 1000;
+        else if (range) this.rangeTimer = setTimeout(() => this.pause(owner), range.endMs - range.startMs);
         return true;
       });
     } catch (error) {
       if (generation === this.generation && this.pendingOwner === owner) { this.pendingOwner = null; this.emit(); }
       throw error;
     }
+  }
+
+  observePosition(currentTime: number, didJustFinish: boolean) {
+    if (!this.currentOwner) return;
+    if (didJustFinish || (this.rangeEndSeconds !== null && currentTime >= this.rangeEndSeconds)) this.pause(this.currentOwner);
   }
 
   pause(owner?: string) {
@@ -125,6 +136,7 @@ export class AudioPlaybackLifecycle {
   private clearRangeTimer() {
     if (this.rangeTimer) clearTimeout(this.rangeTimer);
     this.rangeTimer = null;
+    this.rangeEndSeconds = null;
   }
 
   private withNativeLock<T>(operation: () => Promise<T>): Promise<T> {
