@@ -6,6 +6,7 @@ import { Alert, AppState, PermissionsAndroid, Platform, Pressable, StyleSheet, T
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
 import { useTheme } from '@/preferences/AppearanceContext';
+import { practiceCopy } from '@/workspace/practice';
 import { getOrCreateFieldSession, listRecordingSessions, saveRecordingSession, updateRecordingSession } from '@/persistence/database';
 import { loadVoicePreference } from '@/onboarding/voicePreferences';
 import { assertLocalQueueCapacity, storeEncryptedRecording } from '@/services/secureAudioQueue';
@@ -38,7 +39,7 @@ async function requestVisibleRecordingNotification() {
   if (result !== PermissionsAndroid.RESULTS.GRANTED) throw new Error('Allow Ari notifications to start a visible, background-capable recording.');
 }
 
-export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordingChange, onDurationChange, orbAction, visible = true }: { accountId: string; onLevel: (level: number) => void; onSaved: () => void; onRecordingChange?: (recording: boolean) => void; onDurationChange?: (durationMs: number) => void; orbAction?: { current: (() => void) | null }; visible?: boolean }) {
+export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordingChange, onDurationChange, orbAction, visible = true, practice = 'field-sales' }: { accountId: string; onLevel: (level: number) => void; onSaved: () => void; onRecordingChange?: (recording: boolean) => void; onDurationChange?: (durationMs: number) => void; orbAction?: { current: (() => void) | null }; visible?: boolean; practice?: import('@/workspace/practice').WorkspacePractice }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [recording, setRecording] = useState(false);
@@ -299,10 +300,11 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
   }
 
   function askToStart() {
-    Alert.alert('Field session', 'Start an interaction only after everyone has agreed to be recorded and your organization permits it.', [
+    const copy = practiceCopy(practice);
+    Alert.alert(copy.consentTitle, copy.consentBody, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Synthetic role-play', onPress: () => { void start(); } },
-      { text: 'Confirm consent and start', onPress: () => { void start(new Date().toISOString()); } },
+      { text: copy.startChoice, onPress: () => { void start(new Date().toISOString()); } },
     ]);
   }
 
