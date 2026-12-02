@@ -48,7 +48,7 @@ export function isValidIntelArticle(value: unknown): value is IntelArticle {
   } catch { return false; }
   return typeof article.description === 'string' && article.description.length <= 900
     && Array.isArray(article.topics) && article.topics.length <= 16 && article.topics.every(topic => typeof topic === 'string')
-    && Array.isArray(article.categories) && article.categories.every(category => ['industry', 'technology', 'sales', 'local', 'business', 'personal'].includes(category))
+    && Array.isArray(article.categories) && article.categories.every(category => ['industry', 'technology', 'sales', 'local', 'business', 'personal', 'health'].includes(category))
     && typeof article.sourceId === 'string'
     && hasValidIntelImage(article)
     && (!article.imageAttribution || (typeof article.imageAttribution === 'string' && article.imageAttribution.length <= 180));
