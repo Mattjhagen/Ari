@@ -3,12 +3,13 @@ import { useColorScheme } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import type { ParticleIntensity } from '@/theme/motion';
 import { resolveAppearance, themes, type AppearanceMode, type ThemeColors } from '@/theme/colors';
+import { normalizeWorkspacePractice, type WorkspacePractice } from '@/workspace/practice';
 
 export const todayCardKinds = ['calendar', 'manager', 'intel', 'payout'] as const;
 export type TodayCardKind = typeof todayCardKinds[number];
 
-export type AppearancePreferences = { themeMode: AppearanceMode; ambientParticles: boolean; motionReactive: boolean; reducedMotion: boolean; highContrastOutdoor: boolean; haptics: boolean; todayCards: TodayCardKind[]; dismissedTodayCards: TodayCardKind[]; particleIntensity: ParticleIntensity };
-const defaults: AppearancePreferences = { themeMode: 'system', ambientParticles: true, motionReactive: true, reducedMotion: false, highContrastOutdoor: false, haptics: true, todayCards: [], dismissedTodayCards: [], particleIntensity: 'medium' };
+export type AppearancePreferences = { themeMode: AppearanceMode; ambientParticles: boolean; motionReactive: boolean; reducedMotion: boolean; highContrastOutdoor: boolean; haptics: boolean; todayCards: TodayCardKind[]; dismissedTodayCards: TodayCardKind[]; particleIntensity: ParticleIntensity; workspacePractice: WorkspacePractice };
+const defaults: AppearancePreferences = { themeMode: 'system', ambientParticles: true, motionReactive: true, reducedMotion: false, highContrastOutdoor: false, haptics: true, todayCards: [], dismissedTodayCards: [], particleIntensity: 'medium', workspacePractice: 'field-sales' };
 const key = 'mmg.field.appearance.preferences';
 type AppearanceContextValue = { preferences: AppearancePreferences; update: (patch: Partial<AppearancePreferences>) => Promise<boolean>; error: string | null; resolvedMode: 'light' | 'dark'; colors: ThemeColors };
 const Context = createContext<AppearanceContextValue>({ preferences: defaults, update: async () => false, error: null, resolvedMode: 'dark', colors: themes.dark });
@@ -26,6 +27,7 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       ...value,
       themeMode,
       highContrastOutdoor: typeof value.highContrastOutdoor === 'boolean' ? value.highContrastOutdoor : defaults.highContrastOutdoor,
+      workspacePractice: normalizeWorkspacePractice((value as { workspacePractice?: unknown }).workspacePractice),
       todayCards: enabled === true ? ['calendar', 'manager', 'intel'] : todayCardKinds.filter((card) => Array.isArray(enabled) && enabled.includes(card)),
       dismissedTodayCards: todayCardKinds.filter((card) => Array.isArray(dismissed) && dismissed.includes(card)),
     } as AppearancePreferences;

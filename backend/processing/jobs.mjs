@@ -170,7 +170,7 @@ async function runProcessingJobUnlocked(id, { providers, config, maxAttempts = 4
           const analysisStartedAt = Date.now();
           try {
             const requestId = await providerRequestId(job, 'analysis');
-            job.coaching = await analyzer.analyze(job.transcript, job.durationMs, { usageContext: { requestId, accountId: job.accountId } });
+            job.coaching = await analyzer.analyze(job.transcript, job.durationMs, { usageContext: { requestId, accountId: job.accountId }, practice: job.workspacePractice });
             recordProviderAttempt(job, { stage: 'analysis', provider: analyzer.provider ?? config.analysisProvider, model: analyzer.selectedModel ?? config.gemini?.model, startedAt: analysisStartedAt, result: { usage: analyzer.lastUsage, providerRequestCount: analyzer.lastRequestCount } });
           } catch (error) {
             recordProviderAttempt(job, { stage: 'analysis', provider: analyzer.provider ?? config.analysisProvider, model: analyzer.selectedModel ?? config.gemini?.model, startedAt: analysisStartedAt, error, providerRequestCount: analyzer.lastRequestCount });

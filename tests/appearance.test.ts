@@ -24,6 +24,8 @@ describe('appearance preference validation', () => {
     const base = { ambientParticles: true, motionReactive: true, reducedMotion: false, haptics: true, particleIntensity: 'medium' };
     expect(parseAppearancePreferences(JSON.stringify({ ...base, themeMode: 'light' })).themeMode).toBe('light');
     expect(parseAppearancePreferences(JSON.stringify({ ...base, themeMode: 'neon' })).themeMode).toBe('system');
+    expect(parseAppearancePreferences(JSON.stringify({ ...base, workspacePractice: 'clinic' })).workspacePractice).toBe('clinic');
+    expect(parseAppearancePreferences(JSON.stringify({ ...base, workspacePractice: 'hospital' })).workspacePractice).toBe('field-sales');
   });
 
   it('keeps semantic text and button colors above WCAG AA contrast', () => {

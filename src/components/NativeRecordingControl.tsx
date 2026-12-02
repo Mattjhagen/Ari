@@ -12,6 +12,7 @@ import { assertLocalQueueCapacity, deleteQueuedAudio, storeEncryptedRecording } 
 import { audioSessionController } from '@/audio/sessionController';
 import { RecordingStateGate, type RecordingStopOrigin } from '@/audio/recordingState';
 import { InteractionSegmentation, type BoundarySuggestion, type InteractionLocation } from '@/services/interactionSegmentation';
+import { practiceCopy, type WorkspacePractice } from '@/workspace/practice';
 
 // Keep aligned with backend ARI_MAX_RECORDING_DURATION_MINUTES and the bounded
 // single-request upload limit. Long-session chunking is a separate milestone.
@@ -43,7 +44,7 @@ export type NativeRecordingControlHandle = {
   requestFieldSession: () => void;
 };
 
-export const NativeRecordingControl = forwardRef<NativeRecordingControlHandle, { accountId: string; onLevel: (level: number) => void; onSaved: () => void; onRecordingChange?: (recording: boolean) => void; onDurationChange?: (durationMs: number) => void; visible?: boolean }>(function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordingChange, onDurationChange, visible = true }, ref) {
+export const NativeRecordingControl = forwardRef<NativeRecordingControlHandle, { accountId: string; onLevel: (level: number) => void; onSaved: () => void; onRecordingChange?: (recording: boolean) => void; onDurationChange?: (durationMs: number) => void; visible?: boolean; practice?: WorkspacePractice }>(function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordingChange, onDurationChange, visible = true, practice = 'field-sales' }, ref) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [recording, setRecording] = useState(false);
@@ -344,17 +345,19 @@ export const NativeRecordingControl = forwardRef<NativeRecordingControlHandle, {
 
   function askToStartFieldSession() {
     if (recordingRef.current || finalizing.current) return;
-    Alert.alert('Confirm participant consent', 'Confirm that everyone participating has been informed and agreed to this recording, and that your organization permits it. This confirmation is stored with the local recording. Field audio stays encrypted on this device until you separately authorize private upload and AI processing.', [
+    const copy = practiceCopy(practice);
+    Alert.alert(copy.consentTitle, copy.consentBody, [
       { text: 'Go back', style: 'cancel' },
       { text: 'I confirm — start', onPress: () => { void start('field-consented', new Date().toISOString()); } },
     ], { cancelable: true });
   }
 
   function askToStart() {
-    Alert.alert('Choose a recording type', 'Only record after participants have been informed and have agreed, and applicable policy permits recording. Field audio stays encrypted on this device; cloud upload and AI processing are disabled.', [
+    const copy = practiceCopy(practice);
+    Alert.alert('Choose a recording type', 'Only record after participants have been informed and have agreed, and applicable policy permits recording. Audio stays encrypted on this device; cloud upload and AI processing are disabled until separately authorized.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Synthetic role-play', onPress: () => { void start('synthetic'); } },
-      { text: 'Consented field conversation', onPress: askToStartFieldSession },
+      { text: copy.startChoice, onPress: askToStartFieldSession },
     ], { cancelable: true });
   }
 

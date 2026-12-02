@@ -1,8 +1,7 @@
+import { analysisInstruction, CONVERSATION_OUTCOMES, TRAINING_RELEVANCE, COACHING_CATEGORIES, validateAnalysis } from './analysis-schema.mjs';
 const extractText = (body) => body.candidates?.[0]?.content?.parts?.map((part) => part.text ?? '').join('') ?? '';
 const safeProviderMessage = value => String(value ?? '').replace(/AIza[0-9A-Za-z_-]{20,}/g, '[redacted]').replace(/Bearer\s+\S+/gi, 'Bearer [redacted]').replace(/https?:\/\/\S+/g, '[provider endpoint]').replace(/[A-Za-z0-9_-]{28,}/g, '[redacted]').replace(/[\r\n\t]+/g, ' ').slice(0, 220);
-export const CONVERSATION_OUTCOMES = ['successful_sale', 'interested_prospect', 'follow_up_requested', 'declined_offer', 'no_answer', 'inconclusive', 'unknown'];
-export const TRAINING_RELEVANCE = ['strong_example', 'improvement_opportunity', 'mixed_performance', 'low_training_value', 'insufficient_evidence'];
-export const COACHING_CATEGORIES = ['opening_approach', 'rapport_building', 'discovery_questions', 'active_listening', 'objection_handling', 'competitor_discussion', 'pricing', 'product_knowledge', 'value_explanation', 'closing_techniques', 'follow_up', 'professionalism', 'customer_experience'];
+export { CONVERSATION_OUTCOMES, TRAINING_RELEVANCE, COACHING_CATEGORIES };
 export class GeminiAdapter {
   constructor(apiKey, model, request = fetch, fallbackModels = [], sleep = ms => new Promise(resolve => setTimeout(resolve, ms)), timeoutMs = 45_000, outputTokens = 1200) {
     this.apiKey = apiKey; this.model = model; this.request = request; this.sleep = sleep;
@@ -24,27 +23,12 @@ export class GeminiAdapter {
     }
     return { text: result.text.trim(), segments: result.segments, provider: 'gemini', model: this.selectedModel, usage: this.lastUsage, providerRequestCount: this.lastRequestCount, speakerSeparation: result.segments.every(segment => segment.speaker !== 'Unknown') ? 'provider-estimated' : 'unavailable' };
   }
-  async analyze(transcript, durationMs = Number.POSITIVE_INFINITY) {
-    const prompt = `Analyze this sales conversation using only the transcript and its timestamped segments as evidence. Do not invent customer facts, outcomes, commitments, quotes, objections, product information, or timestamps. Commercial outcome and interaction quality are separate judgments. Return JSON with exactly: title (short factual string), summary (string), outcome (one of ${CONVERSATION_OUTCOMES.join('|')}), trainingRelevance (one of ${TRAINING_RELEVANCE.join('|')}), categories (array chosen from ${COACHING_CATEGORIES.join('|')}), strengths (array of {claim:string,evidenceQuote:string}), weaknesses (array of {claim:string,evidenceQuote:string}), objections (array of {text:string,response:string|null,evidenceQuote:string|null}), leads (array of {detail:string,evidenceQuote:string}), callbacks (array of {detail:string,evidenceQuote:string}), coaching (array of {action:string,rationale:string,evidenceQuote:string|null}), evidence (array of {startMs:number,endMs:number,quote:string,insight:string,kind:"positive"|"improvement",category:string,suggestedAlternative:string|null,confidence:number}). Every quote must exactly match spoken transcript words. Use unknown or insufficient_evidence when uncertain. Use a timestamp range overlapping its cited transcript segment and within the recording. Transcript JSON: ${JSON.stringify(transcript)}`;
+  async analyze(transcript, durationMs = Number.POSITIVE_INFINITY, options = {}) {
+    const prompt = `${analysisInstruction(options.practice)} Transcript JSON: ${JSON.stringify(transcript)}`;
     const raw = await this.generate([{ text: prompt }], true);
     let result;
     try { result = JSON.parse(raw); } catch { throw new Error('Gemini returned invalid structured JSON.'); }
-    for (const key of ['title', 'summary', 'outcome', 'trainingRelevance', 'categories', 'strengths', 'weaknesses', 'objections', 'leads', 'callbacks', 'coaching', 'evidence']) if (!(key in result)) throw new Error(`Gemini structured output missing ${key}.`);
-    if (typeof result.title !== 'string' || !result.title.trim() || result.title.length > 100 || typeof result.summary !== 'string' || !result.summary.trim() || result.summary.length > 2000) throw new Error('Gemini title or summary is invalid.');
-    if (!CONVERSATION_OUTCOMES.includes(result.outcome) || !TRAINING_RELEVANCE.includes(result.trainingRelevance) || !Array.isArray(result.categories) || result.categories.some(category => !COACHING_CATEGORIES.includes(category))) throw new Error('Gemini returned invalid conversation classification.');
-    for (const key of ['strengths', 'weaknesses', 'objections', 'leads', 'callbacks', 'coaching', 'evidence']) if (!Array.isArray(result[key])) throw new Error(`Gemini field ${key} was not an array.`);
-    const transcriptText = transcript.text.toLocaleLowerCase();
-    for (const item of result.evidence) {
-      if (!Number.isFinite(item.startMs) || !Number.isFinite(item.endMs) || item.startMs < 0 || item.endMs <= item.startMs || item.endMs > durationMs + 1000 || typeof item.quote !== 'string' || !transcriptText.includes(item.quote.toLocaleLowerCase()) || typeof item.insight !== 'string' || !['positive', 'improvement'].includes(item.kind) || !COACHING_CATEGORIES.includes(item.category) || !(item.suggestedAlternative === null || typeof item.suggestedAlternative === 'string') || !Number.isFinite(item.confidence) || item.confidence < 0 || item.confidence > 1) throw new Error('Gemini evidence was not grounded in the transcript or had invalid timestamps.');
-      const citedSegment = transcript.segments?.find(segment => segment.text.toLocaleLowerCase().includes(item.quote.toLocaleLowerCase()));
-      if (!citedSegment || item.startMs > citedSegment.endMs + 500 || item.endMs < citedSegment.startMs - 500) throw new Error('Gemini evidence timestamps do not overlap the quoted transcript segment.');
-    }
-    const evidenceQuote = value => typeof value === 'string' && transcriptText.includes(value.toLocaleLowerCase());
-    for (const key of ['strengths', 'weaknesses']) for (const item of result[key]) if (!item || typeof item.claim !== 'string' || !evidenceQuote(item.evidenceQuote)) throw new Error(`Gemini ${key} must cite exact transcript evidence.`);
-    for (const key of ['leads', 'callbacks']) for (const item of result[key]) if (!item || typeof item !== 'object' || !evidenceQuote(item.evidenceQuote)) throw new Error(`Gemini ${key} must cite exact transcript evidence.`);
-    for (const item of result.objections) if (!item || typeof item !== 'object' || typeof item.text !== 'string' || !(item.evidenceQuote === null || evidenceQuote(item.evidenceQuote))) throw new Error('Gemini objection output is not grounded in the transcript.');
-    for (const item of result.coaching) if (!item || typeof item !== 'object' || typeof item.action !== 'string' || typeof item.rationale !== 'string' || (item.evidenceQuote !== null && !evidenceQuote(item.evidenceQuote))) throw new Error('Gemini coaching output is invalid or ungrounded.');
-    return result;
+    return validateAnalysis(result, transcript, durationMs);
   }
   async generate(parts, json = false) {
     this.lastRequestCount = 0;
