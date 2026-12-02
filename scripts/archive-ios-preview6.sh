@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
 # Run on the MacBook Air with Xcode. Does not overwrite prior iOS archives.
-BUILD=2026120106
+BUILD=2026120201
 BRANCH=development/ari-ios-preview6
 ROOT="${HOME}/Developer/Ari-iOS"
 DIST="${ROOT}/dist/ios-field-beta/${BUILD}"
