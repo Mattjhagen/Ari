@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { isPublicAddress } from './safe-fetch.mjs';
 
-export const INTEL_CATEGORIES = ['for-you', 'industry', 'technology', 'sales', 'local', 'business', 'personal'];
+export const INTEL_CATEGORIES = ['for-you', 'industry', 'technology', 'sales', 'local', 'business', 'personal', 'health'];
 
 function decodeXml(value) {
   return value

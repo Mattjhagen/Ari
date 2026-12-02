@@ -33,7 +33,7 @@ export type RemoteRecording = {
   debrief?: { url: string; checksum: string; bytes: number }; error?: string;
 };
 
-export type IntelCategory = 'for-you' | 'industry' | 'technology' | 'sales' | 'local' | 'business' | 'personal';
+export type IntelCategory = 'for-you' | 'industry' | 'technology' | 'sales' | 'local' | 'business' | 'personal' | 'health';
 export type IntelArticle = {
   id: string; title: string; publisher: string; canonicalUrl: string; publishedAt: string; retrievedAt: string;
   imageUrl?: string; imageOriginalUrl?: string; imageAlt?: string; imageAttribution?: string; imagePublisher?: string; imageSourceType?: string; imageProvenance?: 'rss-media-thumbnail' | 'rss-media-content' | 'rss-image-enclosure' | 'rss-embedded-image' | 'open-graph' | 'twitter-card' | 'json-ld-article-image' | 'licensed-library'; imageRights?: 'publisher-permitted' | 'public-domain' | 'licensed' | 'disabled'; imageRightsUrl?: string; imageLicense?: string; imagePermissionStatus?: string; imageWidth?: number; imageHeight?: number; imageBytes?: number; imageChecksum?: string; imageContentType?: string; imageValidationStatus?: 'validated' | 'metadata-unverified'; imageValidatedAt?: string; imageCacheStatus?: 'hit' | 'stored' | 'not-permitted' | 'client-cache-eligible'; imageCacheAllowed?: boolean; imageCacheId?: string; imageContext?: 'publisher-editorial' | 'illustrative-topic'; visualType?: 'editorial-image' | 'licensed-topic-photography' | 'category-artwork'; visualFallbackCategory?: string; visualFallbackId?: string; visualFallbackLabel?: string; description: string; topics: string[]; categories: IntelCategory[]; sourceId: string;

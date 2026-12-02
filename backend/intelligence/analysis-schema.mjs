@@ -1,4 +1,4 @@
-export const WORKSPACE_PRACTICES = ['field-sales', 'clinic', 'general'];
+export const WORKSPACE_PRACTICES = ['field-sales', 'clinic', 'home-services', 'real-estate', 'insurance', 'education', 'inspections', 'general'];
 export const CONVERSATION_OUTCOMES = [
   'successful_sale', 'interested_prospect', 'follow_up_requested', 'declined_offer', 'no_answer',
   'visit_completed', 'information_captured', 'inconclusive', 'unknown',
@@ -14,14 +14,20 @@ export function normalizeWorkspacePractice(value) {
   return WORKSPACE_PRACTICES.includes(value) ? value : 'field-sales';
 }
 
+const PRACTICE_GUARD = {
+  clinic: ' This is a consented clinical or care conversation. Do not diagnose, prescribe, or invent unstated medical facts, conditions, medications, or plans. List only statements present in the transcript. Ari is documenting what was said, not providing clinical decision support.',
+  insurance: ' This is a consented insurance conversation. Do not invent coverage, exclusions, premiums, or claim outcomes. List only statements present in the transcript.',
+  education: ' This is a consented education conference. Do not invent grades, diagnoses, or official student-record facts. List only statements present in the transcript.',
+  inspections: ' This is a consented inspection conversation. Do not certify a property or invent unstated defects. List only statements present in the transcript.',
+  'field-sales': ' This is a sales conversation. Commercial outcome and interaction quality are separate judgments. Do not invent customer facts, outcomes, commitments, quotes, objections, product information, or timestamps.',
+  'home-services': ' This is a consented home-service visit. Do not invent unstated repairs, prices, or safety findings. List only statements present in the transcript.',
+  'real-estate': ' This is a consented real-estate conversation. Do not invent offers, contingencies, or legal conclusions. List only statements present in the transcript.',
+  general: ' This is a consented general conversation. Do not invent facts, names, or commitments that are not spoken.',
+};
+
 export function analysisInstruction(practice) {
   const kind = normalizeWorkspacePractice(practice);
-  const clinic = kind === 'clinic'
-    ? ' This is a consented clinical or care conversation. Do not diagnose, prescribe, or invent unstated medical facts, conditions, medications, or plans. List only statements present in the transcript. Ari is documenting what was said, not providing clinical decision support.'
-    : kind === 'general'
-      ? ' This is a consented general conversation. Do not invent facts, names, or commitments that are not spoken.'
-      : ' This is a sales conversation. Commercial outcome and interaction quality are separate judgments. Do not invent customer facts, outcomes, commitments, quotes, objections, product information, or timestamps.';
-  return `Analyze this conversation using only the transcript and its timestamped segments as evidence.${clinic} Return JSON with exactly: title (short factual string), summary (string), statedItems (array of {statement:string,evidenceQuote:string} covering distinct spoken points), outcome (one of ${CONVERSATION_OUTCOMES.join('|')}), trainingRelevance (one of ${TRAINING_RELEVANCE.join('|')}), categories (array chosen from ${COACHING_CATEGORIES.join('|')}), strengths (array of {claim:string,evidenceQuote:string}), weaknesses (array of {claim:string,evidenceQuote:string}), objections (array of {text:string,response:string|null,evidenceQuote:string|null}), leads (array of {detail:string,evidenceQuote:string}), callbacks (array of {detail:string,evidenceQuote:string}), coaching (array of {action:string,rationale:string,evidenceQuote:string|null}), evidence (array of {startMs:number,endMs:number,quote:string,insight:string,kind:"positive"|"improvement",category:string,suggestedAlternative:string|null,confidence:number}). Every quote must exactly match spoken transcript words. Use unknown or insufficient_evidence when uncertain. Use a timestamp range overlapping its cited transcript segment and within the recording.`;
+  return `Analyze this conversation using only the transcript and its timestamped segments as evidence.${PRACTICE_GUARD[kind]} Return JSON with exactly: title (short factual string), summary (string), statedItems (array of {statement:string,evidenceQuote:string} covering distinct spoken points), outcome (one of ${CONVERSATION_OUTCOMES.join('|')}), trainingRelevance (one of ${TRAINING_RELEVANCE.join('|')}), categories (array chosen from ${COACHING_CATEGORIES.join('|')}), strengths (array of {claim:string,evidenceQuote:string}), weaknesses (array of {claim:string,evidenceQuote:string}), objections (array of {text:string,response:string|null,evidenceQuote:string|null}), leads (array of {detail:string,evidenceQuote:string}), callbacks (array of {detail:string,evidenceQuote:string}), coaching (array of {action:string,rationale:string,evidenceQuote:string|null}), evidence (array of {startMs:number,endMs:number,quote:string,insight:string,kind:"positive"|"improvement",category:string,suggestedAlternative:string|null,confidence:number}). Every quote must exactly match spoken transcript words. Use unknown or insufficient_evidence when uncertain. Use a timestamp range overlapping its cited transcript segment and within the recording.`;
 }
 
 export function validateAnalysis(result, transcript, durationMs) {

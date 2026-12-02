@@ -1,4 +1,4 @@
-import { displaySpeaker, normalizeWorkspacePractice, practiceCopy } from '@/workspace/practice';
+import { applyPracticeTopics, displaySpeaker, normalizeWorkspacePractice, practiceCopy } from '@/workspace/practice';
 
 describe('workspace practice', () => {
   it('defaults unknown values to field sales', () => {
@@ -19,5 +19,14 @@ describe('workspace practice', () => {
     expect(displaySpeaker('Customer', 'clinic')).toBe('Patient');
     expect(displaySpeaker('Representative', 'clinic')).toBe('Clinician');
     expect(displaySpeaker('Unknown', 'general')).toBe('Speaker unknown');
+  });
+
+  it('attaches field-relevant Intel topics and replaces the previous practice set', () => {
+    expect(practiceCopy('home-services').intelTopics).toEqual(expect.arrayContaining(['energy', 'safety']));
+    expect(practiceCopy('real-estate').intelTopics).toEqual(expect.arrayContaining(['housing', 'consumer protection']));
+    expect(practiceCopy('insurance').intelTopics).toEqual(expect.arrayContaining(['consumer protection']));
+    expect(practiceCopy('education').intelTopics).toEqual(expect.arrayContaining(['education', 'research']));
+    expect(practiceCopy('inspections').intelTopics).toEqual(expect.arrayContaining(['standards', 'safety']));
+    expect(applyPracticeTopics(['healthcare', 'my-custom-topic'], 'clinic', 'home-services')).toEqual(['energy', 'home improvement', 'safety', 'my-custom-topic']);
   });
 });

@@ -10,7 +10,7 @@ import { isValidIntelArticle, rankCachedIntel } from '@/intel/ranking';
 
 const categories: Array<{ id: IntelCategory; label: string }> = [
   { id: 'for-you', label: 'For You' }, { id: 'industry', label: 'Industry' }, { id: 'technology', label: 'Technology' },
-  { id: 'sales', label: 'Sales' }, { id: 'local', label: 'Local' }, { id: 'business', label: 'Business' }, { id: 'personal', label: 'Personal' },
+  { id: 'sales', label: 'Sales' }, { id: 'local', label: 'Local' }, { id: 'business', label: 'Business' }, { id: 'health', label: 'Health' }, { id: 'personal', label: 'Personal' },
 ];
 const emptyPreferences: IntelPreferences = { topics: [], publishers: [], timezone: 'UTC', briefingTime: '07:00', briefingEnabled: false };
 
@@ -26,7 +26,7 @@ function isIllustrativeIntelVisual(article: IntelArticle) {
     || article.imageProvenance === 'licensed-library';
 }
 
-export function IntelPanel({ accountId, offline }: { accountId: string; offline: boolean }) {
+export function IntelPanel({ accountId, offline, suggestedTopics = [] }: { accountId: string; offline: boolean; suggestedTopics?: string[] }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -78,7 +78,7 @@ export function IntelPanel({ accountId, offline }: { accountId: string; offline:
   useEffect(() => { setLoading(true); void load(category); return () => { loadGeneration.current += 1; }; }, [accountId, category, load]);
 
   const shown = useMemo(() => rankCachedIntel(articles, preferences, category, savedIds, feedback), [articles, preferences, category, savedIds, feedback]);
-  const topicOptions = useMemo(() => [...new Set(sources.flatMap(source => source.topics))].slice(0, 24), [sources]);
+  const topicOptions = useMemo(() => [...new Set([...suggestedTopics, ...sources.flatMap(source => source.topics)])].slice(0, 24), [sources, suggestedTopics]);
 
   async function refreshSources() {
     setRefreshing(true); setNotice('Checking configured public sources…');
@@ -196,7 +196,7 @@ function makeStyles(colors: ReturnType<typeof useTheme>['colors']) {
 
 const categoryIcons: Record<string, keyof typeof Ionicons.glyphMap> = {
   technology: 'hardware-chip-outline', industry: 'cellular-outline', sales: 'chatbubbles-outline',
-  business: 'briefcase-outline', local: 'location-outline', personal: 'sparkles-outline', 'for-you': 'compass-outline',
+  business: 'briefcase-outline', health: 'medkit-outline', local: 'location-outline', personal: 'sparkles-outline', 'for-you': 'compass-outline',
 };
 
 function FallbackArtwork({ category, label, style }: { category?: string; label: string; style: StyleProp<ViewStyle> }) {

@@ -11,6 +11,10 @@ No configured publisher has an approved image retrieval or caching policy. The s
 | `techcrunch-main` | TechCrunch | `https://techcrunch.com/feed/` | Disabled | [RSS terms](https://techcrunch.com/rss-terms-of-use/) permit displaying content provided in the feed with TechCrunch attribution and an article link. They do not clearly establish separate image reuse or caching. Confirm image scope and approved image hosts; page metadata retrieval is not authorized. |
 | `broadband-breakfast-main` | Broadband Breakfast | `https://broadbandbreakfast.com/feed/` | Disabled | [Terms](https://broadbandbreakfast.com/terms-and-privacy/) do not establish a reusable editorial-image grant. Obtain image display, direct-link and cache permission, approved hosts and attribution rules. |
 | `nasa-news-releases` | NASA | `https://www.nasa.gov/news-release/feed/` | Disabled | [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/) generally allow factual editorial use of NASA imagery subject to attribution and non-endorsement, but NASA also uses third-party material. The current source-level policy cannot safely authorize mixed-rights assets; implement per-asset review before enabling. |
+| `cdc-media` | CDC | `https://tools.cdc.gov/api/v2/resources/media/132608.rss` | Disabled | U.S. government feed for public-health notices. Images stay disabled until per-asset review. |
+| `energy-news` | U.S. Department of Energy | `https://www.energy.gov/rss/energygov/2193718` | Disabled | U.S. government energy news. Images stay disabled until per-asset review. |
+| `nist-news` | NIST | `https://www.nist.gov/news-events/news/rss.xml` | Disabled | U.S. government standards and research news. Images stay disabled until per-asset review. |
+| `ftc-press` | FTC | `https://www.ftc.gov/feeds/press-release.xml` | Disabled | U.S. government consumer-protection releases. Images stay disabled until per-asset review. |
 
 ## Enabling policy
 

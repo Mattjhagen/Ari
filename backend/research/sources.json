@@ -61,5 +61,89 @@
     },
     "topics": ["technology", "science", "research"],
     "categories": ["technology"]
+  },
+  {
+    "id": "cdc-media",
+    "publisher": "CDC",
+    "feedUrl": "https://tools.cdc.gov/api/v2/resources/media/132608.rss",
+    "allowedHosts": ["tools.cdc.gov", "www.cdc.gov"],
+    "imagePolicy": "disabled",
+    "imageHosts": [],
+    "openGraphImagesAllowed": false,
+    "imagePermissionReview": {
+      "articleIngestion": "configured-feed-only",
+      "imageDisplay": "not-established",
+      "directLink": false,
+      "cache": false,
+      "attribution": "U.S. government work; image reuse requires per-asset review",
+      "policyUrl": "https://www.cdc.gov/other/agencymaterials.html",
+      "verificationStatus": "review-required",
+      "reviewedOn": "2026-12-02"
+    },
+    "topics": ["healthcare", "public health"],
+    "categories": ["health", "industry"]
+  },
+  {
+    "id": "energy-news",
+    "publisher": "U.S. Department of Energy",
+    "feedUrl": "https://www.energy.gov/rss/energygov/2193718",
+    "allowedHosts": ["www.energy.gov"],
+    "imagePolicy": "disabled",
+    "imageHosts": [],
+    "openGraphImagesAllowed": false,
+    "imagePermissionReview": {
+      "articleIngestion": "configured-feed-only",
+      "imageDisplay": "not-established",
+      "directLink": false,
+      "cache": false,
+      "attribution": "U.S. government work; image reuse requires per-asset review",
+      "policyUrl": "https://www.energy.gov/about-us/web-policies",
+      "verificationStatus": "review-required",
+      "reviewedOn": "2026-12-02"
+    },
+    "topics": ["energy", "home improvement", "safety"],
+    "categories": ["industry", "technology"]
+  },
+  {
+    "id": "nist-news",
+    "publisher": "NIST",
+    "feedUrl": "https://www.nist.gov/news-events/news/rss.xml",
+    "allowedHosts": ["www.nist.gov"],
+    "imagePolicy": "disabled",
+    "imageHosts": [],
+    "openGraphImagesAllowed": false,
+    "imagePermissionReview": {
+      "articleIngestion": "configured-feed-only",
+      "imageDisplay": "not-established",
+      "directLink": false,
+      "cache": false,
+      "attribution": "U.S. government work; image reuse requires per-asset review",
+      "policyUrl": "https://www.nist.gov/copyright-fair-use-and-licensing-statements-srd-data-and-software",
+      "verificationStatus": "review-required",
+      "reviewedOn": "2026-12-02"
+    },
+    "topics": ["standards", "research", "technology", "education"],
+    "categories": ["technology", "industry"]
+  },
+  {
+    "id": "ftc-press",
+    "publisher": "FTC",
+    "feedUrl": "https://www.ftc.gov/feeds/press-release.xml",
+    "allowedHosts": ["www.ftc.gov"],
+    "imagePolicy": "disabled",
+    "imageHosts": [],
+    "openGraphImagesAllowed": false,
+    "imagePermissionReview": {
+      "articleIngestion": "configured-feed-only",
+      "imageDisplay": "not-established",
+      "directLink": false,
+      "cache": false,
+      "attribution": "U.S. government work; image reuse requires per-asset review",
+      "policyUrl": "https://www.ftc.gov/site-information/privacy-policy",
+      "verificationStatus": "review-required",
+      "reviewedOn": "2026-12-02"
+    },
+    "topics": ["consumer protection", "housing", "business", "labor"],
+    "categories": ["business", "industry"]
   }
 ]
