@@ -1,5 +1,14 @@
 # MMG Field progress
 
+## iOS on-device AI milestone 1 — 2026-12-10
+
+- Branch `feature/ios-on-device-ai` at the Preview 6 iOS line (`4dc54b3` / `development/ari-ios-preview6`). Merge-base with `origin/development/field-beta-gps-wip-2026-11-30` is `ae9caab`. Groq/cloud gates (`ARI_CLOUD_PROVIDER_CALLS_ENABLED` and the provider allowlist) were not changed.
+- Added local Expo module `modules/ari-on-device` (Swift, iOS 26+): `isAvailable()`, `transcribeFile(uri, locale)`, `summarize(transcript)`. Speech uses `SpeechAnalyzer`/`SpeechTranscriber` and `AssetInventory` locale download. Summarization uses `LanguageModelSession` with an `@Generable` notes struct, chunks long transcripts against the 4096-token context window, and merges parts. Audio stays on device.
+- TypeScript wrapper `src/onDevice/ariOnDevice.ts` validates native results. Development-only Settings entry opens `app/on-device-debug.tsx` to run availability, a bundled synthetic WAV fixture, and summarization. The fixture is labeled synthetic. No customer audio is sent anywhere.
+- Jest 19 suites / 58 tests passed, including 4 new wrapper tests that assert unavailability in Node without fabricating results. `npm run typecheck` still fails on pre-existing Intel `licensed-library` / `visualType` errors in `IntelPanel.tsx`, `ranking.ts`, and `intel-ranking.test.ts`; no new errors in the on-device files.
+- `npx expo prebuild --platform ios` reused `ios/`, preserved SceneDelegate, bundle ID `com.mmg.field.dev`, and team `27SH87LYP8`. `pod install` linked `AriOnDevice (0.1.0)`. Unsigned `iphoneos` compile produced `libAriOnDevice.a`; Swift sources compiled.
+- Physical iPhone 16e (`00008140-001624211AD3401C`) is paired. Signed install did not run: Xcode reported no logged-in Apple ID account and no development profile for `com.mmg.field.dev` under team `27SH87LYP8`. The matching development cert is present. On-device Speech/Foundation Models results are therefore unverified. Operator action: sign into Xcode with the 27SH87LYP8 Apple ID, refresh the development profile, then `npx expo run:ios --device`.
+
 ## Ari AI v0.8.0 cloud intelligence implementation — 2026-11-29
 
 - Began from the actual v0.7.0 Preview 1 baseline (versionCode 16); prior archives remain unchanged. Worktree was already extensively dirty and `.git` is read-only; no commit, push, or release has been made.
