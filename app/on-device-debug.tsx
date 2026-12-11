@@ -3,10 +3,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/preferences/AppearanceContext';
-import { describeNativeFailure, isAvailable, summarize, transcribeFile } from '@/onDevice/ariOnDevice';
-import { SYNTHETIC_SALES_TRANSCRIPT } from '@/onDevice/types';
+import { analyzeSession, describeNativeFailure, isAvailable, summarize, transcribeFile } from '@/onDevice/ariOnDevice';
+import { SYNTHETIC_MULTI_TURN_SALES_TRANSCRIPT, SYNTHETIC_SALES_TRANSCRIPT } from '@/onDevice/types';
 import { resolveSyntheticFixtureUri } from '@/onDevice/syntheticFixture';
-import type { OnDeviceAvailability, OnDeviceSummary, OnDeviceTranscription } from '@/onDevice/types';
+import type { OnDeviceAvailability, OnDeviceSessionAnalysis, OnDeviceSummary, OnDeviceTranscription } from '@/onDevice/types';
 import { getResponsiveLayout } from '@/theme/responsive';
 import { useWindowDimensions } from 'react-native';
 
@@ -17,13 +17,14 @@ export default function OnDeviceDebugScreen() {
   const { width, height, fontScale } = useWindowDimensions();
   const responsive = getResponsiveLayout(width, height, fontScale);
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const [busy, setBusy] = useState<'availability' | 'transcribe' | 'summarize' | null>(null);
+  const [busy, setBusy] = useState<'availability' | 'transcribe' | 'summarize' | 'analyze' | null>(null);
   const [availability, setAvailability] = useState<OnDeviceAvailability | null>(null);
   const [transcription, setTranscription] = useState<OnDeviceTranscription | null>(null);
   const [summary, setSummary] = useState<OnDeviceSummary | null>(null);
+  const [analysis, setAnalysis] = useState<OnDeviceSessionAnalysis | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(kind: 'availability' | 'transcribe' | 'summarize', work: () => Promise<void>) {
+  async function run(kind: 'availability' | 'transcribe' | 'summarize' | 'analyze', work: () => Promise<void>) {
     if (busy) return;
     setBusy(kind);
     setError(null);
@@ -83,6 +84,17 @@ export default function OnDeviceDebugScreen() {
         >
           <Text style={styles.buttonText}>{busy === 'summarize' ? 'Summarizing…' : 'Summarize transcript'}</Text>
         </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy !== null, busy: busy === 'analyze' }}
+          disabled={busy !== null}
+          onPress={() => void run('analyze', async () => {
+            setAnalysis(await analyzeSession(SYNTHETIC_MULTI_TURN_SALES_TRANSCRIPT));
+          })}
+          style={[styles.button, busy !== null && styles.disabled]}
+        >
+          <Text style={styles.buttonText}>{busy === 'analyze' ? 'Analyzing…' : 'Analyze multi-turn synthetic transcript'}</Text>
+        </Pressable>
         {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
         {availability ? (
           <View style={styles.panel}>
@@ -123,6 +135,23 @@ export default function OnDeviceDebugScreen() {
             <Text style={styles.body}>Key points · {summary.keyPoints.length ? summary.keyPoints.join(' · ') : 'none returned'}</Text>
             <Text style={styles.body}>Objections · {summary.objections.length ? summary.objections.join(' · ') : 'none returned'}</Text>
             <Text style={styles.body}>Next steps · {summary.nextSteps.length ? summary.nextSteps.join(' · ') : 'none returned'}</Text>
+          </View>
+        ) : null}
+        {analysis ? (
+          <View style={styles.panel}>
+            <Text style={styles.section}>Session analysis</Text>
+            <Text style={styles.body}>{analysis.provenance.engine} · {analysis.chunkCount} chunk{analysis.chunkCount === 1 ? '' : 's'}{analysis.contextSize ? ` · ${analysis.contextSize} token context` : ''}</Text>
+            <Text style={styles.body}>Outcome · {analysis.outcome.replaceAll('_', ' ')}</Text>
+            <Text style={styles.body}>{analysis.summary}</Text>
+            <Text style={styles.body}>Key points · {analysis.keyPoints.length ? analysis.keyPoints.join(' · ') : 'none returned'}</Text>
+            <Text style={styles.body}>Objections · {analysis.objections.length ? analysis.objections.join(' · ') : 'none returned'}</Text>
+            <Text style={styles.body}>Next steps · {analysis.nextSteps.length ? analysis.nextSteps.join(' · ') : 'none returned'}</Text>
+            <Text style={styles.body}>Ungrounded quotes dropped · {analysis.droppedUngroundedQuotes}</Text>
+            {analysis.coaching.map((item, index) => (
+              <Text key={`coach-${index}`} style={styles.body}>
+                {item.action} — {item.rationale}{item.evidenceQuote ? ` · “${item.evidenceQuote}”` : ' · no grounded quote'}
+              </Text>
+            ))}
           </View>
         ) : null}
       </ScrollView>

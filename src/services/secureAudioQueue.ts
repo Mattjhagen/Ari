@@ -46,13 +46,13 @@ export async function storeEncryptedRecording(sourceUri: string, accountId: stri
   }
 }
 
-export async function decryptRecordingToCache(uri: string, accountId: string, recordingId: string, purpose: 'upload' | 'playback' = 'upload') {
+export async function decryptRecordingToCache(uri: string, accountId: string, recordingId: string, purpose: 'upload' | 'playback' | 'on-device' = 'upload') {
   if (!uri.endsWith('.ari')) return { uri, temporary: false };
   const key = await loadKey(accountId);
   const currentUri = await encryptedRecordingUri(recordingId);
   const encrypted = await readBytes(currentUri ?? uri);
   const plain = decryptAudioBytes(encrypted, key, accountId, recordingId);
-  const name = purpose === 'playback' ? `ari-playback-${Crypto.randomUUID()}` : `ari-upload-${recordingId}`;
+  const name = purpose === 'upload' ? `ari-upload-${recordingId}` : `ari-${purpose}-${Crypto.randomUUID()}`;
   const destination = `${FileSystem.cacheDirectory}${name}.m4a`;
   await FileSystem.writeAsStringAsync(destination, bytesToBase64(plain), { encoding: FileSystem.EncodingType.Base64 });
   return { uri: destination, temporary: true };

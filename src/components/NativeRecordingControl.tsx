@@ -12,6 +12,7 @@ import { loadVoicePreference } from '@/onboarding/voicePreferences';
 import { assertLocalQueueCapacity, storeEncryptedRecording } from '@/services/secureAudioQueue';
 import { audioSessionController } from '@/audio/sessionController';
 import { RecordingStateGate, type RecordingStopOrigin } from '@/audio/recordingState';
+import { processRecordingOnDevice } from '@/onDevice/processRecording';
 
 // Keep aligned with backend ARI_MAX_RECORDING_DURATION_MINUTES and the bounded
 // single-request upload limit. Long-session chunking is a separate milestone.
@@ -144,6 +145,9 @@ export function NativeRecordingControl({ accountId, onLevel, onSaved, onRecordin
       });
       if (encryptionFailed) Alert.alert('Recording saved for recovery', 'Ari will retry encrypting the audio on next launch. Keep the device private until then.');
       onSaved();
+      if (Platform.OS === 'ios' && uri && !encryptionFailed && !interrupted) {
+        void processRecordingOnDevice({ id, accountId, localUri: uri }).then(onSaved).catch(() => { onSaved(); });
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save recording.');
       if (recordingId.current) await updateRecordingSession(recordingId.current, accountId, {
