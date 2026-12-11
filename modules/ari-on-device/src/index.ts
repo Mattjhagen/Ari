@@ -72,8 +72,26 @@ export type OnDeviceSummary = {
   };
 };
 
+export type OnDeviceCoachingItem = {
+  action: string;
+  rationale: string;
+  evidenceQuote: string | null;
+};
+
+export type OnDeviceSessionAnalysis = {
+  summary: string;
+  outcome: string;
+  keyPoints: string[];
+  objections: string[];
+  nextSteps: string[];
+  coaching: OnDeviceCoachingItem[];
+  chunkCount: number;
+  contextSize?: number;
+};
+
 export type AriOnDeviceNativeModule = {
   isAvailable(): Promise<OnDeviceAvailability>;
   transcribeFile(uri: string, locale?: string | null): Promise<OnDeviceTranscription>;
   summarize(transcript: string): Promise<OnDeviceSummary>;
+  analyzeSession(transcript: string): Promise<OnDeviceSessionAnalysis>;
 };

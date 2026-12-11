@@ -15,5 +15,9 @@ public final class AriOnDeviceModule: Module {
     AsyncFunction("summarize") { (transcript: String) -> [String: Any] in
       try await OnDeviceLanguageModel.summarize(transcript: transcript)
     }
+
+    AsyncFunction("analyzeSession") { (transcript: String) -> [String: Any] in
+      try await OnDeviceLanguageModel.analyzeSession(transcript: transcript)
+    }
   }
 }

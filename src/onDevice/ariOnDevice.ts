@@ -2,13 +2,18 @@ import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 import type {
   AriOnDeviceNativeModule,
+  ConversationOutcome,
   OnDeviceAvailability,
+  OnDeviceCoachingItem,
   OnDeviceLanguageModelAvailability,
+  OnDeviceSessionAnalysis,
   OnDeviceSpeechAvailability,
   OnDeviceSummary,
   OnDeviceTranscriptSegment,
   OnDeviceTranscription,
 } from './types';
+import { CONVERSATION_OUTCOMES } from './types';
+import { groundCoachingItems } from './grounding';
 
 const native = requireOptionalNativeModule<AriOnDeviceNativeModule>('AriOnDevice');
 
@@ -156,6 +161,7 @@ export async function summarize(transcript: string): Promise<OnDeviceSummary> {
   const objections = asStringArray(result?.objections) ?? [];
   const nextSteps = asStringArray(result?.nextSteps) ?? [];
   const chunkCount = asNumber(result?.chunkCount);
+  const contextSize = asNumber(result?.contextSize);
   if (!summary || chunkCount === undefined || chunkCount < 1 || !Number.isInteger(chunkCount)) {
     throw new Error('On-device summarization returned an incomplete result.');
   }
@@ -165,7 +171,64 @@ export async function summarize(transcript: string): Promise<OnDeviceSummary> {
     objections,
     nextSteps,
     chunkCount,
-    provenance: { engine: 'SystemLanguageModel', onDevice: true, chunkCount },
+    contextSize,
+    provenance: { engine: 'SystemLanguageModel', onDevice: true, chunkCount, contextSize },
+  };
+}
+
+function parseOutcome(value: unknown): ConversationOutcome {
+  return CONVERSATION_OUTCOMES.includes(value as ConversationOutcome) ? value as ConversationOutcome : 'unknown';
+}
+
+function parseCoachingItems(value: unknown): OnDeviceCoachingItem[] {
+  if (!Array.isArray(value)) return [];
+  const items: OnDeviceCoachingItem[] = [];
+  for (const item of value) {
+    const record = asRecord(item);
+    const action = asString(record?.action);
+    const rationale = asString(record?.rationale);
+    if (!action || !rationale) continue;
+    items.push({ action, rationale, evidenceQuote: asString(record?.evidenceQuote) ?? null });
+  }
+  return items;
+}
+
+export async function analyzeSession(transcript: string): Promise<OnDeviceSessionAnalysis> {
+  const trimmed = transcript.trim();
+  if (!trimmed) throw new Error('A transcript is required to analyze.');
+  if (Platform.OS !== 'ios' || !native) {
+    throw new Error(Platform.OS === 'ios'
+      ? 'The Ari on-device native module is not linked in this build.'
+      : 'On-device session analysis is available only on iOS 26+.');
+  }
+  if (!native.analyzeSession) {
+    throw new Error('This build does not include on-device session analysis.');
+  }
+  const result = asRecord(await native.analyzeSession(trimmed));
+  const summary = asString(result?.summary);
+  const chunkCount = asNumber(result?.chunkCount);
+  const contextSize = asNumber(result?.contextSize);
+  if (!summary || chunkCount === undefined || chunkCount < 1 || !Number.isInteger(chunkCount)) {
+    throw new Error('On-device session analysis returned an incomplete result.');
+  }
+  const grounded = groundCoachingItems(parseCoachingItems(result?.coaching), trimmed);
+  return {
+    summary,
+    outcome: parseOutcome(result?.outcome),
+    keyPoints: asStringArray(result?.keyPoints) ?? [],
+    objections: asStringArray(result?.objections) ?? [],
+    nextSteps: asStringArray(result?.nextSteps) ?? [],
+    coaching: grounded.coaching,
+    chunkCount,
+    contextSize,
+    droppedUngroundedQuotes: grounded.droppedUngroundedQuotes,
+    provenance: {
+      engine: 'SystemLanguageModel',
+      onDevice: true,
+      chunkCount,
+      contextSize,
+      droppedUngroundedQuotes: grounded.droppedUngroundedQuotes,
+    },
   };
 }
 
