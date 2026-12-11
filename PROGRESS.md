@@ -1,13 +1,18 @@
 # MMG Field progress
 
-## iOS on-device AI milestone 1 — 2026-12-10
+## iOS on-device AI milestone 1 — verified on iPhone 16e — 2026-12-11
 
-- Branch `feature/ios-on-device-ai` at the Preview 6 iOS line (`4dc54b3` / `development/ari-ios-preview6`). Merge-base with `origin/development/field-beta-gps-wip-2026-11-30` is `ae9caab`. Groq/cloud gates (`ARI_CLOUD_PROVIDER_CALLS_ENABLED` and the provider allowlist) were not changed.
-- Added local Expo module `modules/ari-on-device` (Swift, iOS 26+): `isAvailable()`, `transcribeFile(uri, locale)`, `summarize(transcript)`. Speech uses `SpeechAnalyzer`/`SpeechTranscriber` and `AssetInventory` locale download. Summarization uses `LanguageModelSession` with an `@Generable` notes struct, chunks long transcripts against the 4096-token context window, and merges parts. Audio stays on device.
-- TypeScript wrapper `src/onDevice/ariOnDevice.ts` validates native results. Development-only Settings entry opens `app/on-device-debug.tsx` to run availability, a bundled synthetic WAV fixture, and summarization. The fixture is labeled synthetic. No customer audio is sent anywhere.
-- Jest 19 suites / 58 tests passed, including 4 new wrapper tests that assert unavailability in Node without fabricating results. `npm run typecheck` still fails on pre-existing Intel `licensed-library` / `visualType` errors in `IntelPanel.tsx`, `ranking.ts`, and `intel-ranking.test.ts`; no new errors in the on-device files.
-- `npx expo prebuild --platform ios` reused `ios/`, preserved SceneDelegate, bundle ID `com.mmg.field.dev`, and team `27SH87LYP8`. `pod install` linked `AriOnDevice (0.1.0)`. Unsigned `iphoneos` compile produced `libAriOnDevice.a`; Swift sources compiled.
-- Physical iPhone 16e (`00008140-001624211AD3401C`) is paired. Signed install did not run: Xcode reported no logged-in Apple ID account and no development profile for `com.mmg.field.dev` under team `27SH87LYP8`. The matching development cert is present. On-device Speech/Foundation Models results are therefore unverified. Operator action: sign into Xcode with the 27SH87LYP8 Apple ID, refresh the development profile, then `npx expo run:ios --device`.
+- Branch `feature/ios-on-device-ai`. Groq/cloud gates (`ARI_CLOUD_PROVIDER_CALLS_ENABLED` and the provider allowlist) were not changed.
+- Physical device: Matty’s iPhone 16e, iOS 27.2.1, Build 24B156. SpeechTranscriber (`en_US`) transcribed the 9.2s synthetic WAV fixture word-for-word into 4 timestamped segments. SystemLanguageModel ran with an 8,192-token context window and returned structured summary, key points, objections, and next steps completely on device. No audio left the phone. No Groq call.
+- Owner approval: Matty Hagen approved on-device SpeechAnalyzer + Foundation Models as the preferred default for iOS 26+ transcription and session analysis, with Groq remaining an explicit opt-in fallback behind existing spend gates.
+
+## iOS on-device AI milestone 2 — 2026-12-11
+
+- Policy: `AGENTS.md` and `SHARED-BACKEND-API-CONTRACT.md` record on-device-first iOS transcription/analysis. Cloud Groq remains opt-in. Consent, R2 isolation, and spend gates are unchanged.
+- Native `analyzeSession(transcript)` returns summary, outcome, keyPoints, objections, nextSteps, and coaching items with evidence quotes. Chunking uses `SystemLanguageModel.contextSize` (4,096 on iOS 26, 8,192 on iOS 27.2 / A18). TypeScript drops coaching quotes that are not contiguous transcript substrings.
+- After a consented iOS recording is encrypted locally, Ari transcribes and analyzes on-device with zero upload and zero Groq calls. Unavailable SpeechTranscriber or SystemLanguageModel is shown as `on_device_unavailable` with the real reason. Recording options include **Analyze on this iPhone**.
+- Debug screen can run `analyzeSession` on a longer synthetic multi-turn sales transcript. Fixture remains labeled synthetic.
+- Jest 19 suites / 62 tests passed, including quote-grounding and dynamic chunk-budget tests. Swift `AriOnDevice` compiled. App link still requires Matty’s Xcode signing session. No `expo prebuild --clean`. Groq gates untouched.
 
 ## Ari AI v0.8.0 cloud intelligence implementation — 2026-11-29
 

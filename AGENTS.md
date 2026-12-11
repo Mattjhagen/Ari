@@ -22,12 +22,20 @@
 
 Build MMG Field as an original AI-native field-sales companion. The representative sells; Field listens, understands, organizes and coaches.
 
+## iOS on-device inference (owner-approved)
+
+- Owner Matty Hagen approved moving iOS transcription and session analysis onto the device as the preferred default on supported iOS 26+ hardware. Use SpeechAnalyzer / SpeechTranscriber and Foundation Models `SystemLanguageModel` / `LanguageModelSession`. This path eliminates Groq API cost for those tasks when the device is eligible.
+- Apple Intelligence APIs are OS services. Do not download, bundle, or host local LLM or Whisper weights. Do not add GPU requirements. The R510 remains a development backend/orchestration gateway, not a model-serving host.
+- Cloud inference (Groq and other listed providers) stays an explicit opt-in fallback behind `ARI_CLOUD_PROVIDER_CALLS_ENABLED` and the provider allowlist. Never silently fall back to cloud when SpeechTranscriber or SystemLanguageModel is unavailable. Surface the real reason (device not eligible, Apple Intelligence off, model or locale asset not ready).
+- Consent, synthetic-versus-field classification, R2 isolation, and spend-gate rules stay in force. On-device processing runs only on a recording the representative started after consent. Audio and transcripts stay on the device for this path. Never classify real customer audio as synthetic. Never fabricate transcripts, quotes, or coaching.
+- Persist provenance with `onDevice: true` and the engine name. Coaching quotes must exist as contiguous transcript text; drop or flag ungrounded quotes instead of displaying them.
+
 ## v0.8.0 cloud-inference decision
 
-- Cloud-hosted AI inference is the permanent runtime architecture. The R510 is a development backend/orchestration gateway, not a model-serving host. Runtime configuration rejects local inference. Do not benchmark, download or deploy local LLMs or add GPU requirements.
+- Cloud-hosted AI inference remains the architecture for Android, TTS, research, and any iOS device or task that cannot use Apple SpeechTranscriber / SystemLanguageModel. Runtime configuration still rejects downloading or serving local LLMs on the R510.
 - Select cloud reasoning, transcription, TTS and research providers explicitly per data class. Current provider targets are OpenAI, Gemini, Groq, Together AI, Fireworks AI, Deepgram and ElevenLabs. This list does not imply credentials, authorization, availability or a live integration.
 - Keep model APIs behind provider-neutral contracts. Ari owns authorization, evidence validation, memory/context policy, entitlements, metering and user experience; providers only perform the explicitly requested inference task.
-- No silent provider fallback, real customer audio, external processing or provider charges without operator authorization. Synthetic fixtures only. Any local Whisper runtime is an isolated development/test option, not the commercial production path.
+- No silent provider fallback, real customer audio, external processing or provider charges without operator authorization. Synthetic fixtures used for provider tests stay labeled synthetic. Isolated local Whisper remains a development/test option, not the commercial production path and not a substitute for iOS SpeechTranscriber.
 - Record provider/model provenance, bounded latency/retry/cancellation, token/audio usage, and cost only when it can be calculated from explicitly maintained rates. Unknown prices stay `unpriced`; do not guess or infer billed costs.
 
 ## v0.8.0 release focus

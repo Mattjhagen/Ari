@@ -96,7 +96,11 @@ The current feed can rank cached articles deterministically. Conversation-derive
 
 ## Current cross-platform acceptance boundary
 
-This document defines the shared wire contract; it does not establish that both clients implement it. Android currently has the encrypted upload queue and client methods described above. The separate iOS branch was not inspected or modified in this R510 session. The Mac/iOS session must independently verify the exact route/schema compatibility and physical recording behavior against this contract. No iOS physical acceptance is claimed.
+This document defines the shared wire contract; it does not establish that both clients implement it. Android currently has the encrypted upload queue and client methods described above. Owner-approved iOS 26+ on-device transcription and session analysis (SpeechTranscriber and SystemLanguageModel) run locally after a consented recording, with zero audio upload and zero Groq calls. That on-device path does not use `POST /v1/recordings/{id}/process` and does not change R2, consent, or spend-gate rules. Cloud processing remains an explicit opt-in behind existing server gates. The Mac/iOS session must independently verify route/schema compatibility for any cloud upload against this contract.
+
+## iOS on-device transcription and analysis
+
+On supported iOS 26+ devices, Ari may transcribe and analyze a consented local recording with SpeechAnalyzer / SpeechTranscriber and Foundation Models. Audio never leaves the device on this path. Results persist on the local session with `transcriptionProvenance` / `analysisProvenance` set to `{ engine, onDevice: true }`. If SpeechTranscriber or SystemLanguageModel is unavailable, the client shows that reason and does not silently call Groq or fabricate output. Field upload to R2 and cloud AI processing remain separate, owner-gated operations described below.
 
 ## Field capture and separate cloud grants — v1
 
