@@ -76,7 +76,8 @@
       "bundleIdentifier": "com.mmg.field.dev",
       "buildNumber": "2026120201",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Ari uses your location only during a consented field session to help notice when you leave a stop. Recording continues if you decline. Location is never used to start a new recording."
+        "NSLocationWhenInUseUsageDescription": "Ari uses your location only during a consented field session to help notice when you leave a stop. Recording continues if you decline. Location is never used to start a new recording.",
+        "NSSpeechRecognitionUsageDescription": "Ari transcribes a recording you already captured, on this device. This on-device path does not send audio to Apple or Ari servers."
       }
     },
     "extra": {

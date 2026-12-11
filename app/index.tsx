@@ -1,6 +1,7 @@
 import { getRecordingAuthorization, requestFieldProcessing } from '@/services/ariApi';
 import { audioSessionController } from '@/audio/sessionController';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { Alert, AppState, Image, LayoutAnimation, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { Ionicons } from '@expo/vector-icons';
@@ -60,6 +61,7 @@ export default function Home() {
   const { colors, mode } = useTheme();
   const playback = useAudioPlayback();
   const { state, profile, error, retry, signInDemo, signOut } = useBootstrap();
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>('Today');
   const [activityRevision, setActivityRevision] = useState(0);
   const [agent, setAgent] = useState<{ accountId: string; name: string | null }>();
@@ -363,7 +365,7 @@ export default function Home() {
         }} />)}
         <Text style={styles.cardBody}>Preview content. QuickBooks is disconnected.</Text>
         {preferences.dismissedTodayCards.length > 0 && <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={() => { void update({ dismissedTodayCards: [] }); }}><Text style={styles.secondaryButtonText}>Restore dismissed cards</Text></Pressable>}
-      </Panel>{profile && <Panel title="Cloud connection"><BackendConnectionPanel accountId={profile.accountId} onConnected={() => setActivityRevision(revision => revision + 1)} /></Panel>}{profile && <Panel title="Personalization · Voice"><VoicePreferencesPanel key={`voice-${activityRevision}`} accountId={profile.accountId} /></Panel>}<Panel title="Privacy and application"><Text style={styles.cardBody}>Only recordings you start are uploaded. Files stay queued on-device until the authenticated backend verifies the R2 checksum. Delete a session here to remove its source audio, transcript, coaching and debrief.</Text><Text style={styles.cardBody}>Ari Ai · version 0.8.0</Text></Panel></>}
+      </Panel>{profile && <Panel title="Cloud connection"><BackendConnectionPanel accountId={profile.accountId} onConnected={() => setActivityRevision(revision => revision + 1)} /></Panel>}{profile && <Panel title="Personalization · Voice"><VoicePreferencesPanel key={`voice-${activityRevision}`} accountId={profile.accountId} /></Panel>}{__DEV__ && <Panel title="Developer"><Text style={styles.cardBody}>On-device SpeechTranscriber and Apple Intelligence checks. Audio stays on this iPhone. Groq cloud paths are unchanged.</Text><Pressable accessibilityRole="button" onPress={() => router.push('/on-device-debug')} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>On-device AI debug</Text></Pressable></Panel>}<Panel title="Privacy and application"><Text style={styles.cardBody}>Only recordings you start are uploaded. Files stay queued on-device until the authenticated backend verifies the R2 checksum. Delete a session here to remove its source audio, transcript, coaching and debrief.</Text><Text style={styles.cardBody}>Ari Ai · version 0.8.0</Text></Panel></>}
     </ScrollView>}
     {!preview && <View style={[styles.dock, { bottom: Math.max(insets.bottom, 8), left: Math.max(12, (width - 720) / 2), right: Math.max(12, (width - 720) / 2) }]}>{PRIMARY_TABS.map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityLabel={item === 'Coaching' ? practice.overviewTab : item} accessibilityState={{ selected: tab === item }} onPress={() => selectTab(item)} style={[styles.navItem, tab === item && styles.navItemActive]}><Ionicons name={PRIMARY_TAB_ICONS[item] as keyof typeof Ionicons.glyphMap} size={20} color={tab === item ? colors.goldBright : colors.muted} /><Text numberOfLines={2} style={[styles.navLabel, tab === item && styles.navLabelActive]}>{item === 'Coaching' ? practice.overviewTab : item}</Text></Pressable>)}</View>}
     {recordingActive && !isToday && <Pressable accessibilityRole="button" accessibilityLabel={`Recording active, ${Math.floor(recordingDurationMs / 60000)} minutes ${Math.floor(recordingDurationMs / 1000) % 60} seconds. Return to Today to end recording.`} onPress={() => selectTab('Today')} style={[styles.recordingBanner, { bottom: Math.max(insets.bottom, 8) + 66 }]}><View style={styles.recordingDot} /><Text numberOfLines={1} style={styles.recordingBannerText}>Recording · {Math.floor(recordingDurationMs / 60000)}:{String(Math.floor(recordingDurationMs / 1000) % 60).padStart(2, '0')}</Text><Text style={styles.recordingBannerAction}>Today</Text></Pressable>}
